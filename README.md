@@ -7,6 +7,8 @@
 ![Flyway](https://img.shields.io/badge/Flyway-Migrations-red?style=for-the-badge&logo=flyway&logoColor=white)
 ![React](https://img.shields.io/badge/React-19.2.0-blue?style=for-the-badge&logo=react&logoColor=white)
 ![TypeScript](https://img.shields.io/badge/TypeScript-6.0.3-blue?style=for-the-badge&logo=typescript&logoColor=white)
+![TanStack Query](https://img.shields.io/badge/TanStack%20Query-5.108.4-FF4154?style=for-the-badge&logo=reactquery&logoColor=white)
+![Zustand](https://img.shields.io/badge/Zustand-5.1.0-443E38?style=for-the-badge)
 ![Zod](https://img.shields.io/badge/Zod-4.4.3-blue?style=for-the-badge&logo=zod&logoColor=white)
 ![CSS Modules](https://img.shields.io/badge/CSS%20Modules-2.1.1-purple?style=for-the-badge&logo=css-modules&logoColor=white)
 ![Vite](https://img.shields.io/badge/Vite-7.3.1-purple?style=for-the-badge&logo=vite&logoColor=white)

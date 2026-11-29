@@ -8,8 +8,8 @@ Este repositorio contiene un monorepo para la plataforma **JEPLabs E-Commerce**,
   - Paquete base: `com.jeplabs.ecommerce` (Nota: en `pom.xml` el `groupId` es `com.jpelabs`, pero toda la estructura de paquetes Java es `com.jeplabs.ecommerce`).
   - Documentación técnica de decisiones e integraciones en `/backend/docs/`.
   - Reglas específicas de backend en `./backend/AGENTS.md`.
-- **`/frontend`**: Single Page Application (SPA) en React 19.2, TypeScript 6.0, Vite 7.3, React Router 7, React Hook Form + Zod 4.4 y CSS Modules.
-  - Arquitectura: **Bulletproof React (BPR)** modular en `src/` (`app`, `features`, `components`, `lib`, `config`, `hooks`, `utils`).
+- **`/frontend`**: Single Page Application (SPA) en React 19.2, TypeScript 6.0, Vite 7.3, React Router 7, TanStack Query 5, Zustand 5, React Hook Form + Zod 4.4 y CSS Modules.
+  - Arquitectura: **Bulletproof React (BPR)** modular en `src/` (`app`, `features`, `components`, `stores`, `lib`, `config`, `hooks`, `utils`).
   - Gestor de paquetes: **`pnpm`** (`pnpm install`, `pnpm run dev`, `pnpm test`, `pnpm run cypress:run`).
   - Reglas específicas de frontend en `./frontend/AGENTS.md`.
 - **`/netlify.toml`**: Configuración de despliegue del frontend y cabeceras HTTP de seguridad (CSP, HSTS, X-Frame-Options).
