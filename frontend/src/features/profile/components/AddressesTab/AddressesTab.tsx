@@ -1,4 +1,5 @@
-import { useProfile, useToast } from '@/app/providers';
+import { useProfile } from '@/app/providers';
+import { useToast } from '@/stores';
 import { useState } from 'react';
 import clsx from 'clsx';
 

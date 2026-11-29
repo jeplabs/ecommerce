@@ -6,24 +6,23 @@ import { mockProduct } from '@/test/msw/fixtures/products';
 import { mockCategories } from '@/test/msw/fixtures/categories';
 
 vi.mock('@/app/providers', () => ({
-    useCategorias: () => ({
-        arbolCategorias: mockCategories,
-    }),
     useCart: () => ({
         addToCart: vi.fn(),
     }),
     useAuth: () => ({
         isAuthenticated: true,
     }),
-    useToast: () => ({
-        showSuccess: vi.fn(),
-        showError: vi.fn(),
-    }),
-    useFavorites: () => ({
-        isFavorite: () => false,
-        toggleFavorite: vi.fn(),
-    }),
 }));
+
+vi.mock('@/features/catalog', async (importOriginal) => {
+    const mod = await importOriginal<typeof import('@/features/catalog')>();
+    return {
+        ...mod,
+        useCategorias: () => ({
+            arbolCategorias: mockCategories,
+        }),
+    };
+});
 
 vi.mock('../../hooks/useProductDetail', () => ({
     useProductDetail: (slug: string) => ({

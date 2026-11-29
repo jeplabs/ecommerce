@@ -4,7 +4,7 @@ import { useProductosByCategory } from './useProductosByCategory';
 import * as catalogApi from '../api/catalogApi';
 import { mockCategories } from '@/test/msw/fixtures/categories';
 
-vi.mock('@/app/providers', () => ({
+vi.mock('./useCategorias', () => ({
     useCategorias: () => ({
         arbolCategorias: mockCategories,
     }),

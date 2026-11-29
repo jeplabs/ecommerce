@@ -1,4 +1,4 @@
-import { useCategorias } from '@/app/providers';
+import { useCategorias } from '@/features/catalog';
 import clsx from 'clsx';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';

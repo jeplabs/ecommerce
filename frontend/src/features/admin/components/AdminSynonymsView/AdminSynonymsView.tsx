@@ -1,21 +1,24 @@
-import { useState, useEffect, useMemo, useCallback } from 'react';
-import { useToast } from '@/app/providers';
-import {
-    searchSynonymsApi,
-    type SaveSearchSynonymRequest,
-    type SearchSynonymApi,
-} from '@/features/catalog';
+import { useState, useMemo } from 'react';import { useToast } from '@/stores';
+import type { SaveSearchSynonymRequest, SearchSynonymApi } from '@/features/catalog';
 import { Button } from '@/components/ui/Button';
 import { AdminSynonymsTable } from '../AdminSynonymsTable';
 import { SynonymModalForm } from '../SynonymModalForm';
+import { useAdminSynonyms } from '../../hooks/useAdminSynonyms';
 import styles from './AdminSynonymsView.module.css';
 
 export function AdminSynonymsView() {
     const { showSuccess, showError } = useToast();
 
-    const [groups, setGroups] = useState<SearchSynonymApi[]>([]);
-    const [loading, setLoading] = useState(true);
-    const [error, setError] = useState<string | null>(null);
+    const {
+        groups,
+        loading,
+        error,
+        refetch: fetchGroups,
+        createGroup,
+        updateGroup,
+        toggleGroup,
+        removeGroup,
+    } = useAdminSynonyms();
     const [searchFilter, setSearchFilter] = useState('');
 
     // Modal de formulario
@@ -27,25 +30,6 @@ export function AdminSynonymsView() {
     const [isDeleteOpen, setIsDeleteOpen] = useState(false);
     const [groupToDelete, setGroupToDelete] = useState<SearchSynonymApi | null>(null);
     const [isDeleting, setIsDeleting] = useState(false);
-
-    const fetchGroups = useCallback(async () => {
-        setLoading(true);
-        setError(null);
-        try {
-            const data = await searchSynonymsApi.getAll();
-            setGroups(data);
-        } catch (err) {
-            const message =
-                err instanceof Error ? err.message : 'Error al cargar los grupos de sinónimos';
-            setError(message);
-        } finally {
-            setLoading(false);
-        }
-    }, []);
-
-    useEffect(() => {
-        void fetchGroups();
-    }, [fetchGroups]);
 
     const filteredGroups = useMemo(() => {
         const query = searchFilter.trim().toLowerCase();
@@ -83,18 +67,10 @@ export function AdminSynonymsView() {
         setIsSaving(true);
         try {
             if (groupToEdit) {
-                const updated = await searchSynonymsApi.update(groupToEdit.id, payload);
-                setGroups((prev) =>
-                    prev
-                        .map((g) => (g.id === updated.id ? updated : g))
-                        .sort((a, b) => a.nombreGrupo.localeCompare(b.nombreGrupo))
-                );
+                const updated = await updateGroup(groupToEdit.id, payload);
                 showSuccess(`Grupo "${updated.nombreGrupo}" actualizado con éxito.`);
             } else {
-                const created = await searchSynonymsApi.create(payload);
-                setGroups((prev) =>
-                    [...prev, created].sort((a, b) => a.nombreGrupo.localeCompare(b.nombreGrupo))
-                );
+                const created = await createGroup(payload);
                 showSuccess(`Grupo "${created.nombreGrupo}" creado con éxito.`);
             }
             return true;
@@ -110,8 +86,7 @@ export function AdminSynonymsView() {
 
     const handleToggleStatus = async (group: SearchSynonymApi) => {
         try {
-            const updated = await searchSynonymsApi.toggleStatus(group.id);
-            setGroups((prev) => prev.map((g) => (g.id === updated.id ? updated : g)));
+            const updated = await toggleGroup(group.id);
             showSuccess(
                 `Grupo "${updated.nombreGrupo}" ${updated.activo ? 'activado' : 'pausado'}.`
             );
@@ -126,8 +101,7 @@ export function AdminSynonymsView() {
         if (!groupToDelete) return;
         setIsDeleting(true);
         try {
-            await searchSynonymsApi.remove(groupToDelete.id);
-            setGroups((prev) => prev.filter((g) => g.id !== groupToDelete.id));
+            await removeGroup(groupToDelete.id);
             showSuccess(`Grupo "${groupToDelete.nombreGrupo}" eliminado.`);
             setIsDeleteOpen(false);
             setGroupToDelete(null);

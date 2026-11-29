@@ -4,8 +4,7 @@ import { AuthSessionListeners } from '@/features/auth';
 import { AdminLayout, ShopLayout } from '@/components/layout';
 import PrivateRoute from './PrivateRoute';
 import GuestRoute from './GuestRoute';
-import ScrollToTop from './ScrollToTop';
-import { ProfileProvider } from '@/app/providers';
+import ScrollToTop from './ScrollToTop';import { ProfileProvider } from '@/app/providers';
 import { LazyRouteFallback } from './LazyRouteFallback';
 
 const HomePage = lazy(() => import('@/app/routes/home'));

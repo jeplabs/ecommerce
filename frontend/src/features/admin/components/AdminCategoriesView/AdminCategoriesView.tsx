@@ -1,5 +1,6 @@
 import { useState, useMemo } from 'react';
-import { useCategorias, useToast } from '@/app/providers';
+import { useAdminCategorias } from '@/features/catalog';
+import { useToast } from '@/stores';
 import type { CategoryApi, CreateCategoryRequest } from '@/features/catalog';
 import { ApiError } from '@/lib';
 import { Button } from '@/components/ui/Button';
@@ -30,7 +31,7 @@ export function AdminCategoriesView() {
         updateCategory,
         deleteCategory,
         reloadCategorias,
-    } = useCategorias();
+    } = useAdminCategorias();
 
     const { showSuccess, showError } = useToast();
 

@@ -1,11 +1,8 @@
 import { useCallback, useEffect, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
-import {
-    productsAdminApi,
-    type ProductAdminApi,
-    type ProductMutationResult,
-} from '@/features/catalog';
-import { ApiError, getAccessToken, redirectUnauthorized } from '@/lib';
+import { keepPreviousData, useMutation, useQuery } from '@tanstack/react-query';
+import { productsAdminApi, type ProductMutationResult } from '@/features/catalog';
+import { ApiError, getAccessToken, queryClient, queryKeys, redirectUnauthorized } from '@/lib';
 import type { AdminProductSort, AdminProductStatusFilter, UseAdminProductsResult } from '../types';
 
 const DEFAULT_PAGE_SIZE = 24;
@@ -16,35 +13,26 @@ function toErrorMessage(error: unknown): string {
     return error instanceof Error ? error.message : 'Error al cargar productos';
 }
 
-function toErrorStatus(error: unknown): number | undefined {
-    return error instanceof ApiError ? error.status : undefined;
-}
-
 function parseCategoriaIdParam(raw: string | null): number | '' {
     if (!raw) return '';
     const parsed = Number(raw);
     return Number.isInteger(parsed) && parsed > 0 ? parsed : '';
 }
 
+const hasToken = () => Boolean(getAccessToken());
+
 /**
- * Listado paginado de productos en servidor (/api/productos/admin),
- * con filtros por búsqueda (nombre/SKU), categoría y estado, sin límite de 100 registros.
+ * Listado paginado de productos en servidor (/api/productos/admin) gestionado con TanStack Query,
+ * con filtros por búsqueda (nombre/SKU), categoría y estado.
  */
-export function useAdminProducts(
-    initialPageSize = DEFAULT_PAGE_SIZE
-): UseAdminProductsResult {
+export function useAdminProducts(initialPageSize = DEFAULT_PAGE_SIZE): UseAdminProductsResult {
     const navigate = useNavigate();
     const [searchParams] = useSearchParams();
     const urlCategoriaParam = searchParams.get('categoriaId');
-
-    const [productos, setProductos] = useState<ProductAdminApi[]>([]);
-    const [loading, setLoading] = useState(true);
-    const [error, setError] = useState<string | null>(null);
+    const tokenPresent = hasToken();
 
     const [page, setPageState] = useState(1);
     const [pageSize, setPageSizeState] = useState(initialPageSize);
-    const [totalPages, setTotalPages] = useState(1);
-    const [totalElements, setTotalElements] = useState(0);
 
     const [searchQuery, setSearchQueryState] = useState('');
     const [debouncedSearch, setDebouncedSearch] = useState('');
@@ -53,6 +41,10 @@ export function useAdminProducts(
     );
     const [estadoFiltro, setEstadoFiltroState] = useState<AdminProductStatusFilter>('');
     const [sort, setSortState] = useState<AdminProductSort | string>(DEFAULT_SORT);
+
+    useEffect(() => {
+        if (!tokenPresent) navigate('/login', { replace: true });
+    }, [tokenPresent, navigate]);
 
     useEffect(() => {
         const parsed = parseCategoriaIdParam(urlCategoriaParam);
@@ -68,58 +60,54 @@ export function useAdminProducts(
             setDebouncedSearch('');
             return;
         }
-        const timer = window.setTimeout(() => {
-            setDebouncedSearch(trimmed);
-        }, SEARCH_DEBOUNCE_MS);
+        const timer = window.setTimeout(() => setDebouncedSearch(trimmed), SEARCH_DEBOUNCE_MS);
         return () => window.clearTimeout(timer);
     }, [searchQuery]);
 
-    const fetchProducts = useCallback(async () => {
-        const token =
-            getAccessToken() ||
-            (typeof window !== 'undefined' ? localStorage.getItem('token') : null);
-        if (!token) {
-            navigate('/login', { replace: true });
-            return;
-        }
+    const params = {
+        nombre: debouncedSearch || undefined,
+        categoriaId: categoriaId === '' ? undefined : categoriaId,
+        estado: estadoFiltro || undefined,
+        page: Math.max(0, page - 1),
+        size: pageSize,
+        sort: sort || undefined,
+    };
 
-        setLoading(true);
-        setError(null);
-        try {
-            const pageData = await productsAdminApi.getAdminPage({
-                nombre: debouncedSearch || undefined,
-                categoriaId: categoriaId === '' ? undefined : categoriaId,
-                estado: estadoFiltro || undefined,
-                page: Math.max(0, page - 1),
-                size: pageSize,
-                sort: sort || undefined,
-            });
+    const query = useQuery(
+        {
+            queryKey: queryKeys.products.adminList(params),
+            queryFn: async () => {
+                try {
+                    return await productsAdminApi.getAdminPage(params);
+                } catch (err) {
+                    if (err instanceof ApiError) redirectUnauthorized(err.status, navigate);
+                    console.error('Error al cargar productos admin:', err);
+                    throw err;
+                }
+            },
+            enabled: tokenPresent,
+            placeholderData: keepPreviousData,
+        },
+        queryClient
+    );
 
-            const nextTotalPages = Math.max(1, pageData.totalPages ?? 1);
-            setProductos(pageData.content || []);
-            setTotalElements(pageData.totalElements ?? 0);
-            setTotalPages(nextTotalPages);
+    const deleteMutation = useMutation(
+        {
+            mutationFn: (id: number) => productsAdminApi.deleteProduct(id),
+            onSuccess: async () => {
+                await queryClient.invalidateQueries({ queryKey: queryKeys.products.all });
+            },
+        },
+        queryClient
+    );
 
-            if (page > nextTotalPages) {
-                setPageState(nextTotalPages);
-            }
-        } catch (err) {
-            if (redirectUnauthorized(toErrorStatus(err), navigate)) {
-                return;
-            }
-            console.error('Error al cargar productos admin:', err);
-            setError(toErrorMessage(err));
-            setProductos([]);
-            setTotalElements(0);
-            setTotalPages(1);
-        } finally {
-            setLoading(false);
-        }
-    }, [categoriaId, debouncedSearch, estadoFiltro, navigate, page, pageSize, sort]);
+    const productos = query.error ? [] : (query.data?.content ?? []);
+    const totalElements = query.error ? 0 : (query.data?.totalElements ?? 0);
+    const totalPages = query.error ? 1 : Math.max(1, query.data?.totalPages ?? 1);
 
     useEffect(() => {
-        void fetchProducts();
-    }, [fetchProducts]);
+        if (query.data && page > totalPages) setPageState(totalPages);
+    }, [query.data, page, totalPages]);
 
     const setSearchQuery = useCallback((value: string) => {
         setSearchQueryState(value);
@@ -148,8 +136,7 @@ export function useAdminProducts(
 
     const setPage = useCallback(
         (nextPage: number) => {
-            const clamped = Math.min(Math.max(1, nextPage), Math.max(1, totalPages));
-            setPageState(clamped);
+            setPageState(Math.min(Math.max(1, nextPage), Math.max(1, totalPages)));
         },
         [totalPages]
     );
@@ -169,23 +156,30 @@ export function useAdminProducts(
         setPageState(1);
     }, []);
 
+    const { refetch: queryRefetch } = query;
+    const refetch = useCallback(async () => {
+        await queryRefetch();
+    }, [queryRefetch]);
+
     const deleteProduct = useCallback(
         async (id: number): Promise<ProductMutationResult> => {
             try {
-                await productsAdminApi.deleteProduct(id);
-                await fetchProducts();
+                await deleteMutation.mutateAsync(id);
                 return { success: true };
             } catch (err) {
                 return { success: false, message: toErrorMessage(err) };
             }
         },
-        [fetchProducts]
+        [deleteMutation]
     );
 
     return {
         productos,
-        loading,
-        error,
+        loading:
+            query.isFetching && (query.isPlaceholderData || !query.data)
+                ? true
+                : query.isLoading,
+        error: query.error ? toErrorMessage(query.error) : null,
         page,
         pageSize,
         totalPages,
@@ -202,7 +196,7 @@ export function useAdminProducts(
         setPageSize,
         hasActiveFilters,
         clearFilters,
-        refetch: fetchProducts,
+        refetch,
         deleteProduct,
     };
 }

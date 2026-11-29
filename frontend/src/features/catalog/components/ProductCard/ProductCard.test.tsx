@@ -4,14 +4,10 @@ import { describe, expect, it, vi } from 'vitest';
 import { MemoryRouter } from 'react-router-dom';
 import { ProductCard } from './ProductCard';
 import { mockProduct } from '@/test/msw/fixtures/products';
+import { useFavoritesStore } from '@/features/favorites';
 
 vi.mock('@/app/providers', () => ({
     useAuth: () => ({ isAuthenticated: true }),
-    useFavorites: () => ({
-        isFavorite: (id: number) => id === mockProduct.id,
-        toggleFavorite: vi.fn(),
-    }),
-    useToast: () => ({ showSuccess: vi.fn(), showError: vi.fn() }),
 }));
 
 describe('ProductCard (BPR)', () => {
@@ -51,6 +47,8 @@ describe('ProductCard (BPR)', () => {
     });
 
     it('renderiza botón de favoritos cuando se proporciona product y showFavorite es true', () => {
+        useFavoritesStore.setState({ favoriteIds: new Set([mockProduct.id]) });
+
         render(
             <MemoryRouter>
                 <ProductCard

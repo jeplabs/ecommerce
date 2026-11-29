@@ -1,4 +1,5 @@
-import { useAuth, useCart, useToast } from '@/app/providers';
+import { useAuth, useCart } from '@/app/providers';
+import { useToast } from '@/stores';
 import { useNavigate } from 'react-router-dom';
 
 import { useCheckoutSuccessRecommendations } from '../../../hooks/useCheckoutSuccessRecommendations';

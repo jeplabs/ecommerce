@@ -1,5 +1,7 @@
-import { useState, useEffect, useCallback } from 'react';
-import { useProduct } from '@/app/providers';
+import { useCallback } from 'react';
+import { useQuery } from '@tanstack/react-query';
+import { queryClient, queryKeys } from '@/lib';
+import { useProducts } from './useProducts';
 import { getBySlug, getById } from '../api/productsApi';
 import type { ProductApi } from '../types';
 
@@ -16,53 +18,33 @@ export async function fetchProductBySlug(slug: string): Promise<ProductApi> {
 }
 
 export function useProductDetail(slug: string) {
-    const { upsertProduct } = useProduct();
-    const [producto, setProducto] = useState<ProductApi | null>(null);
-    const [loading, setLoading] = useState(true);
+    const { upsertProduct } = useProducts();
 
-    const loadProduct = useCallback(
-        async (options?: { silent?: boolean }) => {
-            if (!slug) {
-                setProducto(null);
-                setLoading(false);
-                return;
-            }
-
-            if (!options?.silent) {
-                setLoading(true);
-            }
-
-            try {
-                const data = await fetchProductBySlug(slug);
-                setProducto(data);
-                upsertProduct(data);
-            } catch {
-                setProducto(null);
-            } finally {
-                setLoading(false);
-            }
+    const { data, isLoading, error, refetch } = useQuery(
+        {
+            queryKey: queryKeys.products.detailSlug(slug),
+            queryFn: async () => {
+                const product = await fetchProductBySlug(slug);
+                upsertProduct(product);
+                return product;
+            },
+            enabled: Boolean(slug),
+            retry: false,
         },
-        [slug, upsertProduct]
+        queryClient
     );
 
-    useEffect(() => {
-        void loadProduct();
-    }, [loadProduct]);
-
-    useEffect(() => {
-        const refreshOnVisible = () => {
-            if (document.visibilityState === 'visible') {
-                void loadProduct({ silent: true });
-            }
-        };
-
-        document.addEventListener('visibilitychange', refreshOnVisible);
-        return () => document.removeEventListener('visibilitychange', refreshOnVisible);
-    }, [loadProduct]);
+    const reload = useCallback(
+        async (_options?: { silent?: boolean }) => {
+            if (!slug) return;
+            await refetch();
+        },
+        [slug, refetch]
+    );
 
     return {
-        producto,
-        loading,
-        reload: loadProduct,
+        producto: error || !slug ? null : (data ?? null),
+        loading: Boolean(slug) && isLoading,
+        reload,
     };
 }

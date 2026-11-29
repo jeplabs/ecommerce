@@ -20,8 +20,22 @@ vi.mock('@/app/providers', async (importOriginal) => {
         ...mod,
         useAuth: vi.fn(),
         useCart: vi.fn(),
+    };
+});
+
+vi.mock('@/stores', async (importOriginal) => {
+    const mod = await importOriginal<typeof import('@/stores')>();
+    return {
+        ...mod,
         useToast: vi.fn(),
-        useProduct: vi.fn(),
+    };
+});
+
+vi.mock('@/features/catalog', async (importOriginal) => {
+    const mod = await importOriginal<typeof import('@/features/catalog')>();
+    return {
+        ...mod,
+        useProducts: vi.fn(),
     };
 });
 
@@ -54,9 +68,9 @@ vi.mock('@/components/ui/ProductSlider/ProductSlider', () => ({
             ))}
         </section>
     ),
-}));
-
-import { useAuth, useCart, useProduct, useToast } from '@/app/providers';
+}));import { useAuth, useCart } from '@/app/providers';
+import { useProducts } from '@/features/catalog';
+import { useToast } from '@/stores';
 import type { ProductApi } from '@/features/catalog';
 import HomeRoute from './index';
 import { HOME_HERO_SLIDES } from './home-slides';
@@ -64,7 +78,7 @@ import { HOME_HERO_SLIDES } from './home-slides';
 const useAuthMock = vi.mocked(useAuth);
 const useCartMock = vi.mocked(useCart);
 const useToastMock = vi.mocked(useToast);
-const useProductMock = vi.mocked(useProduct);
+const useProductMock = vi.mocked(useProducts);
 
 const mockDestacadoProduct: ProductApi = {
     ...mockProduct,

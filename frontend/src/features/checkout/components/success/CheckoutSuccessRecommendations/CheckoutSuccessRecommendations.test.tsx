@@ -8,7 +8,7 @@ vi.mock('@/app/providers/useAuth', () => ({
 vi.mock('@/app/providers/useCart', () => ({
     useCart: vi.fn(),
 }));
-vi.mock('@/app/providers/useToast', () => ({
+vi.mock('@/stores', () => ({
     useToast: vi.fn(),
 }));
 
@@ -47,7 +47,7 @@ vi.mock('@/components/ui/ProductSlider/ProductSlider', () => ({
 
 import { useAuth } from '@/app/providers/useAuth';
 import { useCart } from '@/app/providers/useCart';
-import { useToast } from '@/app/providers/useToast';
+import { useToast } from '@/stores';
 import { useCheckoutSuccessRecommendations } from '../../../hooks/useCheckoutSuccessRecommendations';
 import CheckoutSuccessRecommendations from './CheckoutSuccessRecommendations';
 import { mockProduct, mockProductAlpha } from '@/test/msw/fixtures/products';

@@ -6,8 +6,8 @@ import { mockProduct } from '@/test/msw/fixtures/products';
 
 const mockUpsert = vi.fn();
 
-vi.mock('@/app/providers', () => ({
-    useProduct: () => ({
+vi.mock('./useProducts', () => ({
+    useProducts: () => ({
         upsertProduct: mockUpsert,
     }),
 }));

@@ -5,11 +5,15 @@ import { CategoryProductsView } from './CategoryProductsView';
 import { mockCategories } from '@/test/msw/fixtures/categories';
 import { mockProduct } from '@/test/msw/fixtures/products';
 
-vi.mock('@/app/providers', () => ({
-    useCategorias: () => ({
-        arbolCategorias: mockCategories,
-    }),
-}));
+vi.mock('@/features/catalog', async (importOriginal) => {
+    const mod = await importOriginal<typeof import('@/features/catalog')>();
+    return {
+        ...mod,
+        useCategorias: () => ({
+            arbolCategorias: mockCategories,
+        }),
+    };
+});
 
 vi.mock('../../hooks/useProductosByCategory', () => ({
     useProductosByCategory: () => ({

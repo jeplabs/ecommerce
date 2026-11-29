@@ -1,34 +1,52 @@
-import { type ReactNode } from 'react';
+import { useEffect, type ReactNode } from 'react';
+import { QueryClientProvider } from '@tanstack/react-query';
+import { queryClient } from '@/lib/react-query';
 import { ConfigProvider } from '@/app/providers/ConfigProvider';
 import { AuthProvider } from '@/app/providers/AuthProvider';
-import { ProductProvider } from '@/app/providers/ProductProvider';
+import { useAuth } from '@/app/providers/useAuth';
 import { CartProvider } from '@/app/providers/CartProvider';
-import { CategoriasProvider } from '@/app/providers/CategoriasProvider';
-import { FavoritesProvider } from '@/app/providers/FavoritesProvider';
-import { ToastProvider } from '@/app/providers/ToastProvider';
+import { ToastContainer } from '@/components/ui/Toast/Toast';
+import { useFavoritesStore } from '@/features/favorites/store/favorites-store';
+import { useToastStore } from '@/stores/toast-store';
 
 type AppProvidersProps = {
     children: ReactNode;
 };
 
+function GlobalToasts() {
+    const toasts = useToastStore((state) => state.toasts);
+    const removeToast = useToastStore((state) => state.removeToast);
+    return <ToastContainer toasts={toasts} removeToast={removeToast} />;
+}
+
+function FavoritesAuthSync() {
+    const { isAuthenticated } = useAuth();
+    const setAuthenticated = useFavoritesStore((state) => state.setAuthenticated);
+
+    useEffect(() => {
+        setAuthenticated(isAuthenticated);
+    }, [isAuthenticated, setAuthenticated]);
+
+    return null;
+}
+
 /**
  * Providers globales de la app (árbol en App.tsx).
  * Checkout y Profile se montan a nivel de página.
+ * Toasts, Favoritos, Categorías y Productos viven en Zustand y TanStack Query.
  */
 export function AppProviders({ children }: AppProvidersProps) {
     return (
-        <ConfigProvider>
-            <ToastProvider>
+        <QueryClientProvider client={queryClient}>
+            <ConfigProvider>
                 <AuthProvider>
-                    <ProductProvider>
-                        <CartProvider>
-                            <FavoritesProvider>
-                                <CategoriasProvider>{children}</CategoriasProvider>
-                            </FavoritesProvider>
-                        </CartProvider>
-                    </ProductProvider>
+                    <FavoritesAuthSync />
+                    <CartProvider>
+                        {children}
+                        <GlobalToasts />
+                    </CartProvider>
                 </AuthProvider>
-            </ToastProvider>
-        </ConfigProvider>
+            </ConfigProvider>
+        </QueryClientProvider>
     );
 }

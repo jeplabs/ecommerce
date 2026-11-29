@@ -1,5 +1,5 @@
-import { useNavigate } from 'react-router-dom';
-import { useAuth, useCart, useToast } from '@/app/providers';
+import { useNavigate } from 'react-router-dom';import { useAuth, useCart } from '@/app/providers';
+import { useToast } from '@/stores';
 import HomeContent from './HomeContent';
 
 export function HomeRoute() {

@@ -1,6 +1,5 @@
 import { useEffect } from 'react';
-import { useSearchParams } from 'react-router-dom';
-import { useCategorias } from '@/app/providers';
+import { useSearchParams } from 'react-router-dom';import { useCategorias } from '@/features/catalog';
 import Breadcrumbs from '@/components/ui/Breadcrumbs/Breadcrumbs';
 import { ProductCatalog } from '../ProductCatalog/ProductCatalog';
 import { useProductosByCategory } from '../../hooks/useProductosByCategory';

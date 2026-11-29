@@ -7,7 +7,7 @@ import type { BannerApi } from '../types';
 const mockShowSuccess = vi.fn();
 const mockShowError = vi.fn();
 
-vi.mock('@/app/providers', () => ({
+vi.mock('@/stores', () => ({
     useToast: () => ({
         showSuccess: mockShowSuccess,
         showError: mockShowError,
@@ -97,7 +97,9 @@ describe('useAdminBanners', () => {
         });
 
         expect(success).toBe(true);
-        expect(result.current.banners).toHaveLength(3);
+        await waitFor(() => {
+            expect(result.current.banners).toHaveLength(3);
+        });
         expect(mockShowSuccess).toHaveBeenCalledWith('Banner creado exitosamente');
     });
 
@@ -121,7 +123,9 @@ describe('useAdminBanners', () => {
         });
 
         expect(success).toBe(true);
-        expect(result.current.banners.find((b) => b.id === 1)?.activo).toBe(false);
+        await waitFor(() => {
+            expect(result.current.banners.find((b) => b.id === 1)?.activo).toBe(false);
+        });
         expect(mockShowSuccess).toHaveBeenCalledWith('Campaña pausada correctamente');
     });
 
@@ -144,8 +148,10 @@ describe('useAdminBanners', () => {
         });
 
         expect(success).toBe(true);
-        expect(result.current.banners[0]!.id).toBe(2);
-        expect(result.current.banners[1]!.id).toBe(1);
+        await waitFor(() => {
+            expect(result.current.banners[0]!.id).toBe(2);
+            expect(result.current.banners[1]!.id).toBe(1);
+        });
         expect(mockShowSuccess).toHaveBeenCalledWith('Orden actualizado');
     });
 
@@ -164,8 +170,10 @@ describe('useAdminBanners', () => {
         });
 
         expect(success).toBe(true);
-        expect(result.current.banners).toHaveLength(1);
-        expect(result.current.banners.some((b) => b.id === 1)).toBe(false);
+        await waitFor(() => {
+            expect(result.current.banners).toHaveLength(1);
+            expect(result.current.banners.some((b) => b.id === 1)).toBe(false);
+        });
         expect(mockShowSuccess).toHaveBeenCalledWith('Banner eliminado definitivamente');
     });
 });

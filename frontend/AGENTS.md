@@ -11,13 +11,14 @@ Estas reglas aplican a todo el directorio `/frontend` (React 19 + TypeScript 6 +
   - Lenguaje y Tipado: `typescript` (6.x, strict mode).
   - Bundler / Tooling: `vite` (7.x), `@vitejs/plugin-react`.
   - Formularios y Validación: `react-hook-form` (7.x), `@hookform/resolvers` (5.x), `zod` (4.x).
+  - Gestión de Estado: `@tanstack/react-query` (5.x, Server State y caché HTTP), `zustand` (5.x, Client/UI State con selectores atómicos) y React Context (`src/app/providers/` para `Config` y `Auth`).
   - Estilos y UI: CSS Modules (`*.module.css`), variables CSS nativas (design tokens), `clsx`. Fuentes autoalojadas `@fontsource/*`.
   - Testing: `vitest` (4.x), `@testing-library/react` (16.x), `@testing-library/user-event` (14.x), `msw` (2.x), `cypress` (15.x).
   - Gestor de paquetes: **`pnpm`** (versión 9 o 10).
 - **PROHIBIDO asumir o importar librerías no instaladas**:
-  - **NO uses Axios** (el cliente HTTP usa `fetch` nativo encapsulado en `src/lib/api/client.ts`).
+  - **NO uses Axios** (el cliente HTTP usa `fetch` / `fetchWithAuth` nativo encapsulado en `src/lib/`).
   - **NO uses Tailwind, Styled Components ni Emotion** (se usa exclusivamente CSS Modules con tokens CSS en `src/app/styles/`).
-  - **NO uses gestores de estado externos como Redux, Zustand o MobX** (el estado global se gestiona mediante React Context modular en `src/app/providers/`).
+  - **NO uses Redux o MobX** (el Server State se gestiona con `@tanstack/react-query`, el Client/UI State de alta frecuencia con `zustand` y el estado de baja frecuencia con React Context en `src/app/providers/`).
   - **NO uses librerías de componentes externas como MUI, Chakra, AntD o Shadcn UI** (se utiliza el Design System propio en `src/components/ui/`).
 
 ---
@@ -29,7 +30,7 @@ El frontend sigue estrictamente la arquitectura **Bulletproof React**. La estruc
 ```text
 src/
 ├── app/                  # Orquestación de la aplicación
-│   ├── providers/        # Contextos globales (Auth, Cart, Config, Toast, etc.)
+│   ├── providers/        # QueryClientProvider y contextos (Config, Auth, Cart, Checkout, Profile)
 │   ├── router/           # AppRouter, PrivateRoute y gestión de historial
 │   ├── routes/           # Componentes de ruta planos montados por el router
 │   └── styles/           # Tokens CSS globales (tokens.css, reset.css, etc.)
@@ -39,17 +40,19 @@ src/
 │   └── ui/               # Design System base (Button, Input, Modal, Table, etc.)
 ├── config/               # Configuración global de la app y territorios (GT/CL)
 ├── features/             # Módulos de dominio verticalmente integrados
-│   ├── admin/            # Panel administrativo (productos, usuarios, órdenes)
+│   ├── admin/            # Panel administrativo (productos, categorías, sinónimos, usuarios, órdenes)
 │   ├── auth/             # Autenticación, login, registro y tokens
+│   ├── banners/          # Carrusel Hero público y administración de banners
 │   ├── branches/         # Sucursales físicas y retiro en tienda
-│   ├── cart/             # Carrito, sincronización y expiración deslizante
-│   ├── catalog/          # Catálogo, filtros, búsqueda y productos
+│   ├── cart/             # Carrito, store UI del drawer y expiración deslizante (410 GONE)
+│   ├── catalog/          # Catálogo, categorías, sinónimos, filtros, búsqueda y productos
 │   ├── checkout/         # Pasos de pago (Webpay, QPayPro, Transferencia), orden y confirmación
-│   ├── favorites/        # Lista de favoritos
+│   ├── favorites/        # Lista de favoritos y store Zustand con selectores atómicos O(1)
 │   ├── order/            # Detalle y seguimiento de pedidos
 │   └── profile/          # Datos de usuario, direcciones de entrega y seguridad
 ├── hooks/                # Hooks utilitarios transversales (useEscapeKey, useClickOutside, etc.)
-├── lib/                  # Infraestructura y clientes (cliente API, storage de tokens, validación)
+├── lib/                  # Infraestructura y clientes (QueryClient, queryKeys, cliente API, tokens, Zod)
+├── stores/               # Stores globales de UI en Zustand (toast-store.ts)
 ├── test/                 # Infraestructura de pruebas (mocks de MSW, fixtures y setup)
 └── utils/                # Utilidades puras (formato de moneda, fechas, URLs)
 ```

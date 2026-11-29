@@ -6,7 +6,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 vi.mock('@/app/providers/useCheckout', () => ({
     useCheckout: vi.fn(),
 }));
-vi.mock('@/app/providers/useToast', () => ({
+vi.mock('@/stores', () => ({
     useToast: vi.fn(),
 }));
 
@@ -27,7 +27,7 @@ vi.mock('../RedirectToWebpay/RedirectToWebpay', () => ({
 }));
 
 import { useCheckout } from '@/app/providers/useCheckout';
-import { useToast } from '@/app/providers/useToast';
+import { useToast } from '@/stores';
 import CheckoutContent from './CheckoutContent';
 import { makeCheckoutMock } from '@/test/checkoutMock';
 import { PAYMENT_METHODS } from '../../types/payment';

@@ -1,4 +1,5 @@
-import { useProfile, useToast } from '@/app/providers';
+import { useProfile } from '@/app/providers';
+import { useToast } from '@/stores';
 import { useEffect, useState } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import clsx from 'clsx';

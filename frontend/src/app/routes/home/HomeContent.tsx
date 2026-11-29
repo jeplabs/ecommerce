@@ -1,8 +1,7 @@
 import { useMemo } from 'react';
 import Carousel, { type CarouselSlide } from '@/components/ui/Carousel/Carousel';
 import { ProductSlider } from '@/components/ui/ProductSlider/ProductSlider';
-import { useProduct } from '@/app/providers';
-import { useHomeCatalogSections } from '@/features/catalog';
+import { useProducts, useHomeCatalogSections } from '@/features/catalog';
 import { usePublicBanners } from '@/features/banners';
 import { HOME_HERO_SLIDES } from './home-slides';
 
@@ -14,7 +13,7 @@ export type HomeContentProps = {
  * Contenido de inicio (hero + sliders de Productos Destacados y Ofertas). Sin acoplamiento al router.
  */
 export default function HomeContent({ onAddToCart }: HomeContentProps) {
-    const { productos } = useProduct();
+    const { productos } = useProducts();
     const { banners } = usePublicBanners('HERO_CAROUSEL');
     const { productosDestacados, productosOfertas } = useHomeCatalogSections(productos);
 

@@ -1,4 +1,6 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useMemo } from 'react';
+import { useQuery } from '@tanstack/react-query';
+import { queryClient, queryKeys } from '@/lib';
 import { categoriesApi } from '../api/categoriesApi';
 import { productsApi } from '../api/productsApi';
 import {
@@ -13,6 +15,7 @@ import {
 import type { CategoryApi, ProductApi } from '../types';
 
 const DEFAULT_HOME_SECTION_SIZE = 24;
+const EMPTY_TREE: CategoryApi[] = [];
 
 export type UseHomeCatalogSectionsResult = {
     productosDestacados: ProductApi[];
@@ -21,100 +24,82 @@ export type UseHomeCatalogSectionsResult = {
 };
 
 /**
- * Hook de dominio que resuelve los productos de las secciones "Productos destacados"
- * y "Ofertas" del Home combinando la consulta directa por rama de categoría al backend
- * con el filtrado reactivo en memoria.
+ * Hook de dominio respaldado por TanStack Query que resuelve los productos de las secciones
+ * "Productos destacados" y "Ofertas" del Home combinando la consulta directa por rama de categoría
+ * al backend con el filtrado reactivo en memoria.
  */
 export function useHomeCatalogSections(
     productosEnMemoria: ProductApi[] = [],
     sectionSize = DEFAULT_HOME_SECTION_SIZE
 ): UseHomeCatalogSectionsResult {
-    const [treeCategories, setTreeCategories] = useState<CategoryApi[]>([]);
-    const [remoteDestacados, setRemoteDestacados] = useState<ProductApi[] | null>(null);
-    const [remoteOfertas, setRemoteOfertas] = useState<ProductApi[] | null>(null);
-    const [loadingSections, setLoadingSections] = useState<boolean>(true);
+    const { data: treeCategories = EMPTY_TREE, isLoading: loadingTree } = useQuery(
+        {
+            queryKey: queryKeys.categories.tree(),
+            queryFn: () => categoriesApi.getAll(),
+        },
+        queryClient
+    );
 
-    useEffect(() => {
-        let isMounted = true;
-        setLoadingSections(true);
+    const destacadosCat = useMemo(
+        () => findCategoryBySlug(treeCategories, DESTACADOS_ROOT_SLUG),
+        [treeCategories]
+    );
+    const ofertasCat = useMemo(
+        () => findCategoryBySlug(treeCategories, OFERTAS_ROOT_SLUG),
+        [treeCategories]
+    );
 
-        categoriesApi
-            .getAll()
-            .then(async (tree) => {
-                if (!isMounted || !Array.isArray(tree)) return;
-                setTreeCategories(tree);
+    const { data: destacadosPage, isLoading: loadingDestacados } = useQuery(
+        {
+            queryKey: queryKeys.products.byCategory(destacadosCat?.id ?? 0, sectionSize),
+            queryFn: () => productsApi.getByCategory(destacadosCat!.id, 0, sectionSize),
+            enabled: Boolean(destacadosCat?.id),
+        },
+        queryClient
+    );
 
-                const destacadosCat = findCategoryBySlug(tree, DESTACADOS_ROOT_SLUG);
-                const ofertasCat = findCategoryBySlug(tree, OFERTAS_ROOT_SLUG);
+    const { data: ofertasPage, isLoading: loadingOfertas } = useQuery(
+        {
+            queryKey: queryKeys.products.byCategory(ofertasCat?.id ?? 0, sectionSize),
+            queryFn: () => productsApi.getByCategory(ofertasCat!.id, 0, sectionSize),
+            enabled: Boolean(ofertasCat?.id),
+        },
+        queryClient
+    );
 
-                const [destacadosPage, ofertasPage] = await Promise.all([
-                    destacadosCat
-                        ? productsApi
-                              .getByCategory(destacadosCat.id, 0, sectionSize)
-                              .catch(() => null)
-                        : Promise.resolve(null),
-                    ofertasCat
-                        ? productsApi
-                              .getByCategory(ofertasCat.id, 0, sectionSize)
-                              .catch(() => null)
-                        : Promise.resolve(null),
-                ]);
+    const destacadosBranch = useMemo(
+        () => collectSubtreeIdsAndSlugs(destacadosCat, DESTACADOS_SLUGS),
+        [destacadosCat]
+    );
 
-                if (!isMounted) return;
-                if (destacadosPage && Array.isArray(destacadosPage.content)) {
-                    setRemoteDestacados(destacadosPage.content);
-                }
-                if (ofertasPage && Array.isArray(ofertasPage.content)) {
-                    setRemoteOfertas(ofertasPage.content);
-                }
-            })
-            .catch(() => {
-                // Si falla la carga de categorías, opera con el filtrado en memoria por slugs conocidos
-            })
-            .finally(() => {
-                if (isMounted) {
-                    setLoadingSections(false);
-                }
-            });
-
-        return () => {
-            isMounted = false;
-        };
-    }, [sectionSize]);
-
-    const destacadosBranch = useMemo(() => {
-        const node = findCategoryBySlug(treeCategories, DESTACADOS_ROOT_SLUG);
-        return collectSubtreeIdsAndSlugs(node, DESTACADOS_SLUGS);
-    }, [treeCategories]);
-
-    const ofertasBranch = useMemo(() => {
-        const node = findCategoryBySlug(treeCategories, OFERTAS_ROOT_SLUG);
-        return collectSubtreeIdsAndSlugs(node, OFERTAS_SLUGS);
-    }, [treeCategories]);
+    const ofertasBranch = useMemo(
+        () => collectSubtreeIdsAndSlugs(ofertasCat, OFERTAS_SLUGS),
+        [ofertasCat]
+    );
 
     const productosDestacados = useMemo<ProductApi[]>(() => {
-        const localMatches = (productosEnMemoria || []).filter((p) =>
+        const remote = destacadosPage?.content;
+        if (remote && remote.length > 0) {
+            return remote;
+        }
+        return (productosEnMemoria || []).filter((p) =>
             matchesCategoryBranch(p, destacadosBranch)
         );
-        if (remoteDestacados && remoteDestacados.length > 0) {
-            return remoteDestacados;
-        }
-        return localMatches;
-    }, [productosEnMemoria, destacadosBranch, remoteDestacados]);
+    }, [productosEnMemoria, destacadosBranch, destacadosPage]);
 
     const productosOfertas = useMemo<ProductApi[]>(() => {
-        const localMatches = (productosEnMemoria || []).filter((p) =>
+        const remote = ofertasPage?.content;
+        if (remote && remote.length > 0) {
+            return remote;
+        }
+        return (productosEnMemoria || []).filter((p) =>
             matchesCategoryBranch(p, ofertasBranch)
         );
-        if (remoteOfertas && remoteOfertas.length > 0) {
-            return remoteOfertas;
-        }
-        return localMatches;
-    }, [productosEnMemoria, ofertasBranch, remoteOfertas]);
+    }, [productosEnMemoria, ofertasBranch, ofertasPage]);
 
     return {
         productosDestacados,
         productosOfertas,
-        loadingSections,
+        loadingSections: loadingTree || loadingDestacados || loadingOfertas,
     };
 }

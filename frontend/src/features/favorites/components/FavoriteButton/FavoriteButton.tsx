@@ -1,7 +1,9 @@
 import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import clsx from 'clsx';
-import { useAuth, useFavorites, useToast } from '@/app/providers';
+import { useAuth } from '@/app/providers';
+import { useIsProductFavorite, useToggleFavorite } from '../../store/favorites-store';
+import { useToast } from '@/stores';
 import type { ProductApi } from '@/features/catalog';
 import styles from './FavoriteButton.module.css';
 
@@ -13,12 +15,11 @@ export interface FavoriteButtonProps {
 
 export function FavoriteButton({ product, className, activeClassName }: FavoriteButtonProps) {
     const { isAuthenticated } = useAuth();
-    const { isFavorite, toggleFavorite } = useFavorites();
+    const favorito = useIsProductFavorite(product.id);
+    const toggleFavorite = useToggleFavorite();
     const { showSuccess, showError } = useToast();
     const navigate = useNavigate();
     const [toggling, setToggling] = useState(false);
-
-    const favorito = isFavorite(product.id);
 
     const handleToggle = async (e: React.MouseEvent) => {
         e.preventDefault();

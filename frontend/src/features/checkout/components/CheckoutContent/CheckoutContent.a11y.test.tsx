@@ -9,7 +9,7 @@ vi.mock('@/app/providers/useCheckout', () => ({
     useCheckout: vi.fn(),
 }));
 
-vi.mock('@/app/providers/useToast', () => ({
+vi.mock('@/stores', () => ({
     useToast: () => ({ showSuccess: vi.fn(), showError: vi.fn() }),
 }));
 

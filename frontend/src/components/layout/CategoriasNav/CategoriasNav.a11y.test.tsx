@@ -1,9 +1,10 @@
 import { fireEvent, render } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
+import { QueryClientProvider } from '@tanstack/react-query';
 import { axe } from 'vitest-axe';
 import { describe, expect, it } from 'vitest';
 import CategoriasNav from './CategoriasNav';
-import { CategoriasContext } from '@/app/providers/categorias-context';
+import { queryClient, queryKeys } from '@/lib';
 import type { CategoryApi } from '@/features/catalog';
 
 const mockCategoryTree: CategoryApi[] = [
@@ -43,21 +44,18 @@ function renderWithCategorias(
     categories: CategoryApi[] = mockCategoryTree,
     loading = false
 ) {
-    const mockContextValue = {
-        arbolCategorias: categories,
-        loading,
-        reloadCategorias: async () => categories,
-        createCategory: async () => categories[0],
-        updateCategory: async () => categories[0],
-        deleteCategory: async () => {},
-    };
+    if (!loading) {
+        queryClient.setQueryData(queryKeys.categories.tree(), categories);
+    } else {
+        queryClient.removeQueries({ queryKey: queryKeys.categories.tree() });
+    }
 
     return render(
-        <MemoryRouter initialEntries={['/']}>
-            <CategoriasContext.Provider value={mockContextValue}>
+        <QueryClientProvider client={queryClient}>
+            <MemoryRouter initialEntries={['/']}>
                 <CategoriasNav />
-            </CategoriasContext.Provider>
-        </MemoryRouter>
+            </MemoryRouter>
+        </QueryClientProvider>
     );
 }
 

@@ -10,7 +10,8 @@ import type {
     CartApi,
 } from '../types';
 import type { ProductApi } from '@/features/catalog';
-import { useAuth, useProduct } from '@/app/providers';
+import { useAuth } from '@/app/providers';
+import { useProducts } from '@/features/catalog';
 import { ApiError } from '@/lib';
 
 function toErrorMessage(error: unknown): string {
@@ -29,7 +30,7 @@ function is410GoneError(error: unknown): boolean {
 
 export function useCartLogic() {
     const { isAuthenticated } = useAuth();
-    const { productos } = useProduct();
+    const { productos } = useProducts({ enabled: isAuthenticated });
 
     const [items, setItems] = useState<CartItemUiView[]>([]);
     const [loading, setLoading] = useState(false);

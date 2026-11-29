@@ -1,6 +1,10 @@
-import { useState, useEffect, useCallback } from 'react';
+import { useCallback } from 'react';
+import { useQuery } from '@tanstack/react-query';
+import { queryClient, queryKeys } from '@/lib';
 import * as bannerApi from '../api/bannerApi';
 import type { BannerApi, BannerSection } from '../types';
+
+const EMPTY_BANNERS: BannerApi[] = [];
 
 export interface UsePublicBannersReturn {
     banners: BannerApi[];
@@ -12,30 +16,31 @@ export interface UsePublicBannersReturn {
 export function usePublicBanners(
     seccion: BannerSection = 'HERO_CAROUSEL'
 ): UsePublicBannersReturn {
-    const [banners, setBanners] = useState<BannerApi[]>([]);
-    const [isLoading, setIsLoading] = useState(true);
-    const [error, setError] = useState<string | null>(null);
+    const {
+        data,
+        isLoading,
+        error: queryError,
+        refetch: queryRefetch,
+    } = useQuery(
+        {
+            queryKey: queryKeys.banners.public(seccion),
+            queryFn: () => bannerApi.listarVigentes(seccion),
+        },
+        queryClient
+    );
 
     const refetch = useCallback(async () => {
-        setIsLoading(true);
-        setError(null);
-        try {
-            const data = await bannerApi.listarVigentes(seccion);
-            setBanners(data);
-        } catch (err) {
-            const msg = err instanceof Error ? err.message : 'Error al cargar banners';
-            setError(msg);
-        } finally {
-            setIsLoading(false);
-        }
-    }, [seccion]);
+        await queryRefetch();
+    }, [queryRefetch]);
 
-    useEffect(() => {
-        void refetch();
-    }, [refetch]);
+    const error = queryError
+        ? queryError instanceof Error
+            ? queryError.message
+            : 'Error al cargar banners'
+        : null;
 
     return {
-        banners,
+        banners: data ?? EMPTY_BANNERS,
         isLoading,
         error,
         refetch,

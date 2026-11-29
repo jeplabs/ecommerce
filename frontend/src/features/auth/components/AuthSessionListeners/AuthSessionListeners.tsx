@@ -1,4 +1,4 @@
-import { useToast } from '@/app/providers';
+import { useToast } from '@/stores';
 import { useEffect, useRef } from 'react';
 
 import { subscribeSessionInvalidated } from '@/lib/auth-session-sync';

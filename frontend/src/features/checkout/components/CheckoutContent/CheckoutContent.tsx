@@ -1,5 +1,5 @@
-import { useRef } from 'react';
-import { useCheckout, useToast } from '@/app/providers';
+import { useRef } from 'react';import { useCheckout } from '@/app/providers';
+import { useToast } from '@/stores';
 import clsx from 'clsx';
 import { useNavigate } from 'react-router-dom';
 import { isBankTransferPaymentMethod } from '../../types/payment';

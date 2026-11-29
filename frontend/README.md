@@ -3,13 +3,15 @@
 ![React](https://img.shields.io/badge/React-19.2-61DAFB?logo=react&logoColor=white&style=flat-square)
 ![TypeScript](https://img.shields.io/badge/TypeScript-6.0-3178C6?logo=typescript&logoColor=white&style=flat-square)
 ![Vite](https://img.shields.io/badge/Vite-7.3-646CFF?logo=vite&logoColor=white&style=flat-square)
+![TanStack Query](https://img.shields.io/badge/TanStack_Query-5.108-FF4154?logo=reactquery&logoColor=white&style=flat-square)
+![Zustand](https://img.shields.io/badge/Zustand-5.1-443E38?style=flat-square)
 ![Node](https://img.shields.io/badge/Node.js-24.22_LTS-339933?logo=nodedotjs&logoColor=white&style=flat-square)
 ![pnpm](https://img.shields.io/badge/pnpm-10.33-F69220?logo=pnpm&logoColor=white&style=flat-square)
 ![Architecture](https://img.shields.io/badge/Architecture-Bulletproof_React-000000?style=flat-square)
 ![Vitest](https://img.shields.io/badge/Tests-Vitest_4-6E9F18?logo=vitest&logoColor=white&style=flat-square)
 ![Cypress](https://img.shields.io/badge/E2E-Cypress_15-17202C?logo=cypress&logoColor=white&style=flat-square)
 
-Single Page Application (SPA) para la plataforma **JEPLabs E-Commerce**, construida sobre **React 19**, **TypeScript**, **Vite 7** y la arquitectura **Bulletproof React (BPR)**. Consume la API REST en Spring Boot 4 (Java 21) y soporta operativa multimoneda y multipaís (Guatemala `GTQ` y Chile `CLP`).
+Single Page Application (SPA) para la plataforma **JEPLabs E-Commerce**, construida sobre **React 19**, **TypeScript**, **Vite 7**, **TanStack Query 5**, **Zustand 5** y la arquitectura **Bulletproof React (BPR)**. Consume la API REST en Spring Boot 4 (Java 21) y soporta operativa multimoneda y multipaís (Guatemala `GTQ` y Chile `CLP`).
 
 ---
 
@@ -76,7 +78,7 @@ La aplicación sigue los principios de **Bulletproof React**, organizando el có
 ```text
 src/
 ├── app/                  # Orquestación global: AppRouter, providers, estilos base
-│   ├── providers/        # Contextos globales (Auth, Cart, Config, Toast, etc.)
+│   ├── providers/        # QueryClientProvider y contextos (Config, Auth, Cart, Checkout, Profile)
 │   ├── router/           # Configuración de rutas (AppRouter, PrivateRoute)
 │   ├── routes/           # Componentes de ruta planos (Home, Catalog, Checkout, Admin, etc.)
 │   └── styles/           # Tokens CSS globales, reset y temas
@@ -86,17 +88,19 @@ src/
 │   └── ui/               # Design System base (Button, Input, Modal, Table, etc.)
 ├── config/               # Configuración de la app y territorios (GT/CL)
 ├── features/             # Módulos de dominio verticalmente integrados
-│   ├── admin/            # CRUD productos, pedidos y usuarios
+│   ├── admin/            # CRUD productos, categorías, sinónimos, pedidos y usuarios
 │   ├── auth/             # Login, registro, recuperación y gestión de sesión
+│   ├── banners/          # Carrusel Hero público y administración de banners
 │   ├── branches/         # Sucursales físicas y retiro en tienda
-│   ├── cart/             # Carrito, sincronización y expiración deslizante
-│   ├── catalog/          # Lista de productos, filtros y búsqueda
+│   ├── cart/             # Carrito, store UI del drawer y expiración deslizante
+│   ├── catalog/          # Lista de productos, categorías, sinónimos, filtros y búsqueda
 │   ├── checkout/         # Pasos de pago (QPayPro, Webpay, Transferencia), orden y confirmación
-│   ├── favorites/        # Lista de deseos del usuario
+│   ├── favorites/        # Lista de deseos del usuario con selectores atómicos en Zustand
 │   ├── order/            # Detalle y seguimiento de compras
 │   └── profile/          # Datos de usuario, direcciones de entrega y seguridad
 ├── hooks/                # Hooks utilitarios transversales (useEscapeKey, useClickOutside, etc.)
-├── lib/                  # Clientes e infraestructura (cliente API, tokens, validación Zod)
+├── lib/                  # Clientes e infraestructura (QueryClient, queryKeys, cliente API, tokens, Zod)
+├── stores/               # Stores globales de UI en Zustand (notificaciones Toast)
 ├── test/                 # Configuración de pruebas, mocks y servidor MSW
 └── utils/                # Funciones puras (formateadores de moneda, fechas, URLs)
 ```

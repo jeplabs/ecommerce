@@ -1,96 +1,110 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useMemo } from 'react';
+import { keepPreviousData, useQuery } from '@tanstack/react-query';
+import { queryClient, queryKeys } from '@/lib';
 import { getCatalogo } from '../api/catalogApi';
-import type { ProductApi, SpecFacetOption } from '../types';
-import { useCategorias } from '@/app/providers';
+import type { ProductApi, SpecFacetOption } from '../types';import { useCategorias } from './useCategorias';
 import { findCategoryByPath } from '../lib/category-path';
 import { toCatalogApiSearchParams } from '../lib/catalog-query-params';
+
+const EMPTY_PRODUCTS: ProductApi[] = [];
 
 function toErrorMessage(error: unknown): string {
     return error instanceof Error ? error.message : 'Error desconocido';
 }
 
 export function useProductosByCategory(categoriaSlugPath: string, searchParams?: URLSearchParams) {
-    const [productos, setProductos] = useState<ProductApi[]>([]);
-    const [facets, setFacets] = useState<Record<string, SpecFacetOption[]> | undefined>(undefined);
-    const [loading, setLoading] = useState(true);
-    const [error, setError] = useState<string | null>(null);
     const [paginaActual, setPaginaActual] = useState(1);
-    const [totalPaginas, setTotalPaginas] = useState(1);
-    const [totalElementos, setTotalElementos] = useState(0);
-
     const { arbolCategorias } = useCategorias();
 
     const searchParamsString = searchParams?.toString() ?? '';
 
-    useEffect(() => {
-        if (!categoriaSlugPath) {
-            setProductos([]);
-            setFacets(undefined);
-            setTotalElementos(0);
-            setLoading(false);
-            return;
+    const { categoria, queryParams, parsedPage } = useMemo(() => {
+        if (!categoriaSlugPath || !arbolCategorias?.length) {
+            return { categoria: null, queryParams: new URLSearchParams(), parsedPage: 1 };
         }
-
-        if (!arbolCategorias?.length) {
-            setLoading(true);
-            return;
-        }
-
         const segmentos = categoriaSlugPath.split('/').filter(Boolean);
-        const categoria = findCategoryByPath(arbolCategorias, segmentos);
-        if (!categoria) {
-            setError('Categoría no encontrada');
-            setLoading(false);
-            return;
+        const found = findCategoryByPath(arbolCategorias, segmentos);
+        const searchParamsObj = new URLSearchParams(searchParamsString);
+        const rawPage = searchParamsObj.get('page');
+        const pageNum = rawPage ? Math.max(1, Number(rawPage)) : 1;
+        const apiParams = toCatalogApiSearchParams(searchParamsObj);
+        if (found) {
+            apiParams.set('categoriaId', String(found.id));
         }
-        const categoriaId = categoria.id;
+        return { categoria: found, queryParams: apiParams, parsedPage: pageNum };
+    }, [categoriaSlugPath, arbolCategorias, searchParamsString]);
 
-        const fetchProductos = async () => {
-            setLoading(true);
-            setError(null);
-            try {
-                const searchParamsObj = new URLSearchParams(searchParamsString);
-                const rawPage = searchParamsObj.get('page');
-                const pageNum = rawPage ? Math.max(1, Number(rawPage)) : 1;
-                setPaginaActual(pageNum);
+    useEffect(() => {
+        setPaginaActual(parsedPage);
+    }, [parsedPage]);
 
-                const queryParams = toCatalogApiSearchParams(searchParamsObj);
-                queryParams.set('categoriaId', String(categoriaId));
+    const hasCategoriesLoaded = Boolean(arbolCategorias?.length);
+    const isCategoryMissing = Boolean(categoriaSlugPath && hasCategoriesLoaded && !categoria);
 
-                const data = await getCatalogo(queryParams);
+    const { data, isLoading, error: queryError } = useQuery(
+        {
+            queryKey: queryKeys.products.publicList(queryParams.toString()),
+            queryFn: () => getCatalogo(queryParams),
+            enabled: Boolean(categoriaSlugPath && hasCategoriesLoaded && categoria),
+            placeholderData: keepPreviousData,
+        },
+        queryClient
+    );
 
-                if (data?.content && Array.isArray(data.content)) {
-                    setProductos(data.content);
-                    setFacets(data.facets as Record<string, SpecFacetOption[]> | undefined);
-                    setTotalPaginas(data.totalPages ?? 1);
-                    setTotalElementos(data.totalElements ?? data.content.length);
-                } else if (Array.isArray(data)) {
-                    setProductos(data as ProductApi[]);
-                    setFacets(undefined);
-                    setTotalPaginas(1);
-                    setTotalElementos((data as ProductApi[]).length);
-                } else {
-                    console.warn('Estructura de respuesta inesperada:', data);
-                    setProductos([]);
-                    setFacets(undefined);
-                    setTotalPaginas(1);
-                    setTotalElementos(0);
-                }
-            } catch (err) {
-                setError(toErrorMessage(err));
-                console.error('Error cargando productos por categoría:', err);
-            } finally {
-                setLoading(false);
-            }
+    if (!categoriaSlugPath) {
+        return {
+            productos: EMPTY_PRODUCTS,
+            facets: undefined,
+            loading: false,
+            error: null,
+            paginaActual,
+            setPaginaActual,
+            totalPaginas: 1,
+            totalElementos: 0,
         };
+    }
 
-        void fetchProductos();
-    }, [categoriaSlugPath, searchParamsString, arbolCategorias]);
+    if (!hasCategoriesLoaded) {
+        return {
+            productos: EMPTY_PRODUCTS,
+            facets: undefined,
+            loading: true,
+            error: null,
+            paginaActual,
+            setPaginaActual,
+            totalPaginas: 1,
+            totalElementos: 0,
+        };
+    }
+
+    if (isCategoryMissing) {
+        return {
+            productos: EMPTY_PRODUCTS,
+            facets: undefined,
+            loading: false,
+            error: 'Categoría no encontrada',
+            paginaActual,
+            setPaginaActual,
+            totalPaginas: 1,
+            totalElementos: 0,
+        };
+    }
+
+    const productos = Array.isArray(data?.content)
+        ? data.content
+        : Array.isArray(data)
+          ? (data as ProductApi[])
+          : EMPTY_PRODUCTS;
+
+    const facets = data?.facets as Record<string, SpecFacetOption[]> | undefined;
+    const totalPaginas = data?.totalPages ?? 1;
+    const totalElementos = data?.totalElements ?? productos.length;
+    const error = queryError ? toErrorMessage(queryError) : null;
 
     return {
         productos,
         facets,
-        loading,
+        loading: isLoading,
         error,
         paginaActual,
         setPaginaActual,

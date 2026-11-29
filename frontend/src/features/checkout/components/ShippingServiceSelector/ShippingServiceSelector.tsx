@@ -1,5 +1,4 @@
-import { useMemo, useState, type CSSProperties } from 'react';
-import { useCheckout } from '@/app/providers';
+import { useMemo, useState, type CSSProperties } from 'react';import { useCheckout } from '@/app/providers';
 import clsx from 'clsx';
 
 import { formatCurrency } from '@/utils/format';

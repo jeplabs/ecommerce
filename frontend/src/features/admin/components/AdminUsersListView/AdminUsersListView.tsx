@@ -1,4 +1,5 @@
-import { useAuth, useToast } from '@/app/providers';
+import { useAuth } from '@/app/providers';
+import { useToast } from '@/stores';
 import AdminUsersTable from '../AdminUsersTable';
 import { useAdminUsersList } from '../../hooks/useAdminUsersList';
 import styles from './AdminUsersListView.module.css';

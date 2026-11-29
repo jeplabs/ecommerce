@@ -1,7 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
-import clsx from 'clsx';
-import { useCart } from '@/app/providers';
+import clsx from 'clsx';import { useCart } from '@/app/providers';
 import {
     confirmarWebpay,
     iniciarWebpay,

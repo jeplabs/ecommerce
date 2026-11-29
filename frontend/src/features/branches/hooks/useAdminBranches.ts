@@ -1,12 +1,15 @@
-import { useState, useEffect, useCallback } from 'react';
+import { useCallback, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
+import { useMutation, useQuery } from '@tanstack/react-query';
 import { branchApi } from '../api/branchApi';
 import type { BranchApi, CreateBranchRequest, UpdateBranchRequest } from '../types';
 import { redirectUnauthorized } from '@/lib/http-session';
-import { ApiError } from '@/lib';
+import { ApiError, queryClient, queryKeys } from '@/lib';
 import { getAccessToken } from '@/lib/auth-token-store';
 
-const getToken = () => getAccessToken() ?? (typeof window !== 'undefined' ? localStorage.getItem('token') : null);
+const EMPTY_BRANCHES: BranchApi[] = [];
+
+const getToken = () => getAccessToken();
 
 function toErrorMessage(error: unknown): string {
     return error instanceof Error ? error.message : 'Error desconocido';
@@ -18,101 +21,157 @@ function toErrorStatus(error: unknown): number | undefined {
 
 export function useAdminBranches() {
     const navigate = useNavigate();
-    const [branches, setBranches] = useState<BranchApi[]>([]);
-    const [loading, setLoading] = useState(false);
-    const [error, setError] = useState<string | null>(null);
+    const tokenPresent = Boolean(getToken());
+    const adminKey = queryKeys.branches.admin();
 
     const handleAuthError = useCallback(
         (status: number | undefined) => redirectUnauthorized(status, navigate),
         [navigate]
     );
 
-    const loadBranches = useCallback(async () => {
-        if (!getToken()) {
-            navigate('/login', { replace: true });
-            return;
-        }
-
-        setLoading(true);
-        setError(null);
-
-        try {
-            const data = await branchApi.listarAdmin();
-            setBranches(data);
-        } catch (err) {
-            if (handleAuthError(toErrorStatus(err))) return;
-            console.error('Error al cargar sucursales (admin):', err);
-            setError(toErrorMessage(err));
-        } finally {
-            setLoading(false);
-        }
-    }, [navigate, handleAuthError]);
-
     useEffect(() => {
-        void loadBranches();
-    }, [loadBranches]);
+        if (!tokenPresent) navigate('/login', { replace: true });
+    }, [tokenPresent, navigate]);
+
+    const query = useQuery(
+        {
+            queryKey: adminKey,
+            queryFn: async () => {
+                try {
+                    return await branchApi.listarAdmin();
+                } catch (err) {
+                    handleAuthError(toErrorStatus(err));
+                    console.error('Error al cargar sucursales (admin):', err);
+                    throw err;
+                }
+            },
+            enabled: tokenPresent,
+        },
+        queryClient
+    );
+
+    /** Actualiza la caché admin e invalida el listado público usado en el checkout. */
+    const updateCache = useCallback(
+        (updater: (prev: BranchApi[]) => BranchApi[]) => {
+            queryClient.setQueryData<BranchApi[]>(adminKey, (old) =>
+                updater(old ?? EMPTY_BRANCHES)
+            );
+            void queryClient.invalidateQueries({ queryKey: queryKeys.branches.public() });
+        },
+        [adminKey]
+    );
+
+    const fail = useCallback(
+        (err: unknown, fallback: string) => {
+            if (handleAuthError(toErrorStatus(err))) {
+                return { success: false as const, error: 'Sesión expirada' };
+            }
+            return { success: false as const, error: toErrorMessage(err) || fallback };
+        },
+        [handleAuthError]
+    );
+
+    const createMutation = useMutation(
+        {
+            mutationFn: (datos: CreateBranchRequest) => branchApi.crearAdmin(datos),
+            onSuccess: (created) => {
+                updateCache((prev) => [...prev, created]);
+            },
+        },
+        queryClient
+    );
+
+    const updateMutation = useMutation(
+        {
+            mutationFn: ({ id, datos }: { id: number; datos: UpdateBranchRequest }) =>
+                branchApi.actualizarAdmin(id, datos),
+            onSuccess: (updated) => {
+                updateCache((prev) => prev.map((b) => (b.id === updated.id ? updated : b)));
+            },
+        },
+        queryClient
+    );
+
+    const activateMutation = useMutation(
+        {
+            mutationFn: async (id: number) => {
+                await branchApi.activarAdmin(id);
+                return id;
+            },
+            onSuccess: (id) => {
+                updateCache((prev) =>
+                    prev.map((b) => (b.id === id ? { ...b, activo: true } : b))
+                );
+            },
+        },
+        queryClient
+    );
+
+    const deactivateMutation = useMutation(
+        {
+            mutationFn: async (id: number) => {
+                await branchApi.desactivarAdmin(id);
+                return id;
+            },
+            onSuccess: (id) => {
+                updateCache((prev) =>
+                    prev.map((b) => (b.id === id ? { ...b, activo: false } : b))
+                );
+            },
+        },
+        queryClient
+    );
 
     const crearSucursal = async (datos: CreateBranchRequest) => {
         try {
-            const created = await branchApi.crearAdmin(datos);
-            setBranches((prev) => [...prev, created]);
-            return { success: true, branch: created };
+            const created = await createMutation.mutateAsync(datos);
+            return { success: true as const, branch: created };
         } catch (err) {
-            if (handleAuthError(toErrorStatus(err))) return { success: false, error: 'Sesión expirada' };
-            const msg = toErrorMessage(err) || 'Error al crear la sucursal';
-            return { success: false, error: msg };
+            return fail(err, 'Error al crear la sucursal');
         }
     };
 
     const actualizarSucursal = async (id: number, datos: UpdateBranchRequest) => {
         try {
-            const updated = await branchApi.actualizarAdmin(id, datos);
-            setBranches((prev) => prev.map((b) => (b.id === id ? updated : b)));
-            return { success: true, branch: updated };
+            const updated = await updateMutation.mutateAsync({ id, datos });
+            return { success: true as const, branch: updated };
         } catch (err) {
-            if (handleAuthError(toErrorStatus(err))) return { success: false, error: 'Sesión expirada' };
-            const msg = toErrorMessage(err) || 'Error al actualizar la sucursal';
-            return { success: false, error: msg };
+            return fail(err, 'Error al actualizar la sucursal');
         }
     };
 
     const activarSucursal = async (id: number) => {
         try {
-            await branchApi.activarAdmin(id);
-            setBranches((prev) =>
-                prev.map((b) => (b.id === id ? { ...b, activo: true } : b))
-            );
-            return { success: true };
+            await activateMutation.mutateAsync(id);
+            return { success: true as const };
         } catch (err) {
-            if (handleAuthError(toErrorStatus(err))) return { success: false, error: 'Sesión expirada' };
-            const msg = toErrorMessage(err) || 'Error al activar la sucursal';
-            return { success: false, error: msg };
+            return fail(err, 'Error al activar la sucursal');
         }
     };
 
     const desactivarSucursal = async (id: number) => {
         try {
-            await branchApi.desactivarAdmin(id);
-            setBranches((prev) =>
-                prev.map((b) => (b.id === id ? { ...b, activo: false } : b))
-            );
-            return { success: true };
+            await deactivateMutation.mutateAsync(id);
+            return { success: true as const };
         } catch (err) {
-            if (handleAuthError(toErrorStatus(err))) return { success: false, error: 'Sesión expirada' };
-            const msg = toErrorMessage(err) || 'Error al desactivar la sucursal';
-            return { success: false, error: msg };
+            return fail(err, 'Error al desactivar la sucursal');
         }
     };
 
+    const { refetch } = query;
+    const recargar = useCallback(async () => {
+        await refetch();
+    }, [refetch]);
+
     return {
-        branches,
-        loading,
-        error,
+        branches: query.data ?? EMPTY_BRANCHES,
+        loading: query.isLoading,
+        error: query.error ? toErrorMessage(query.error) : null,
         crearSucursal,
         actualizarSucursal,
         activarSucursal,
         desactivarSucursal,
-        recargar: loadBranches,
+        recargar,
     };
 }
 

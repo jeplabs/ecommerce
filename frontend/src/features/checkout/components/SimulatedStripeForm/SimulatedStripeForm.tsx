@@ -1,5 +1,4 @@
 import { useCheckout } from '@/app/providers';
-
 import sharedStyles from '../checkoutShared.module.css';
 import styles from './SimulatedStripeForm.module.css';
 

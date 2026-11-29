@@ -1,8 +1,9 @@
 import { useState, useCallback, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { useToast } from '@/app/providers';
+import { keepPreviousData, useMutation, useQuery } from '@tanstack/react-query';
+import { useToast } from '@/stores';
 import { orderApi, type OrderApi, type OrderStatus } from '@/features/checkout';
-import { ApiError, getAccessToken, redirectUnauthorized } from '@/lib';
+import { ApiError, getAccessToken, queryClient, queryKeys, redirectUnauthorized } from '@/lib';
 import type {
     AdminActionResult,
     AdminOrderStatusFilter,
@@ -10,6 +11,8 @@ import type {
 } from '../types';
 
 const PAGE_SIZE = 10;
+
+type OrdersPage = Awaited<ReturnType<typeof orderApi.listarOrdenesAdmin>>;
 
 function toErrorMessage(error: unknown): string {
     return error instanceof Error ? error.message : 'Error desconocido';
@@ -19,75 +22,116 @@ function toErrorStatus(error: unknown): number | undefined {
     return error instanceof ApiError ? error.status : undefined;
 }
 
+const hasToken = () => Boolean(getAccessToken());
+
 /**
- * Listado paginado de órdenes (admin), filtro por estado y actualización de estado.
+ * Listado paginado de órdenes (admin) con `useQuery` + `useMutation` de TanStack Query.
  */
 export function useAdminOrdersLogic(): UseAdminOrdersLogicResult {
     const navigate = useNavigate();
     const { showSuccess, showError } = useToast();
+    const tokenPresent = hasToken();
 
-    const [ordenes, setOrdenes] = useState<OrderApi[]>([]);
     const [page, setPage] = useState(0);
-    const [totalPages, setTotalPages] = useState(0);
-    const [totalElements, setTotalElements] = useState(0);
-    const [loading, setLoading] = useState(true);
     const [estadoFiltro, setEstadoFiltroState] = useState<AdminOrderStatusFilter>('');
-    const [error, setError] = useState<string | null>(null);
     const [updatingId, setUpdatingId] = useState<number | null>(null);
 
     const [detailModalOpen, setDetailModalOpen] = useState(false);
     const [ordenDetalle, setOrdenDetalle] = useState<OrderApi | null>(null);
-    const [detailLoading, setDetailLoading] = useState(false);
 
     const handleAuthError = useCallback(
         (status: number | undefined) => redirectUnauthorized(status, navigate),
         [navigate]
     );
 
+    useEffect(() => {
+        if (!tokenPresent) navigate('/login', { replace: true });
+    }, [tokenPresent, navigate]);
+
+    const listKey = queryKeys.orders.adminList({ page, size: PAGE_SIZE, estado: estadoFiltro });
+
+    const query = useQuery(
+        {
+            queryKey: listKey,
+            queryFn: async () => {
+                try {
+                    return await orderApi.listarOrdenesAdmin({
+                        page,
+                        size: PAGE_SIZE,
+                        estado: estadoFiltro || undefined,
+                    });
+                } catch (err) {
+                    handleAuthError(toErrorStatus(err));
+                    console.error('Error al listar órdenes (admin)', err);
+                    throw err;
+                }
+            },
+            enabled: tokenPresent,
+            placeholderData: keepPreviousData,
+        },
+        queryClient
+    );
+
+    const updateStatusMutation = useMutation(
+        {
+            mutationFn: ({
+                ordenId,
+                nuevoEstado,
+            }: {
+                ordenId: number;
+                nuevoEstado: OrderStatus;
+            }) => orderApi.actualizarEstadoOrdenAdmin(ordenId, nuevoEstado),
+            onMutate: ({ ordenId }) => {
+                setUpdatingId(ordenId);
+            },
+            onSuccess: (updated, { ordenId }) => {
+                queryClient.setQueryData<OrdersPage>(listKey, (old) =>
+                    old
+                        ? {
+                              ...old,
+                              content: old.content.map((o) => (o.id === ordenId ? updated : o)),
+                          }
+                        : old
+                );
+                void queryClient.invalidateQueries({
+                    queryKey: queryKeys.orders.all,
+                    refetchType: 'none',
+                });
+                setOrdenDetalle((prev) => (prev?.id === ordenId ? updated : prev));
+                showSuccess('Estado del pedido actualizado');
+            },
+            onSettled: () => {
+                setUpdatingId(null);
+            },
+        },
+        queryClient
+    );
+
+    const detailMutation = useMutation(
+        {
+            mutationFn: (ordenId: number) => orderApi.obtenerOrdenAdmin(ordenId),
+            onMutate: () => {
+                setDetailModalOpen(true);
+                setOrdenDetalle(null);
+            },
+            onSuccess: (data) => {
+                setOrdenDetalle(data);
+            },
+            onError: () => {
+                setDetailModalOpen(false);
+            },
+        },
+        queryClient
+    );
+
+    const ordenes = query.error ? [] : (query.data?.content ?? []);
+    const totalPages = query.data?.totalPages ?? 0;
+    const totalElements = query.data?.totalElements ?? 0;
+
     const setEstadoFiltro = useCallback((valor: AdminOrderStatusFilter) => {
         setEstadoFiltroState(valor);
         setPage(0);
     }, []);
-
-    const fetchPage = useCallback(
-        async (pageNum: number) => {
-            const token =
-                getAccessToken() ||
-                (typeof window !== 'undefined' ? localStorage.getItem('token') : null);
-            if (!token) {
-                navigate('/login', { replace: true });
-                return;
-            }
-
-            setLoading(true);
-            setError(null);
-            try {
-                const data = await orderApi.listarOrdenesAdmin({
-                    page: pageNum,
-                    size: PAGE_SIZE,
-                    estado: estadoFiltro || undefined,
-                });
-                setOrdenes(data.content || []);
-                setPage(data.number ?? pageNum);
-                setTotalPages(data.totalPages ?? 0);
-                setTotalElements(data.totalElements ?? 0);
-            } catch (err) {
-                if (handleAuthError(toErrorStatus(err))) {
-                    return;
-                }
-                console.error('Error al listar órdenes (admin)', err);
-                setError(toErrorMessage(err));
-                setOrdenes([]);
-            } finally {
-                setLoading(false);
-            }
-        },
-        [estadoFiltro, handleAuthError, navigate]
-    );
-
-    useEffect(() => {
-        fetchPage(page);
-    }, [page, estadoFiltro, fetchPage]);
 
     const irAPagina = useCallback(
         (nuevaPagina: number) => {
@@ -98,18 +142,9 @@ export function useAdminOrdersLogic(): UseAdminOrdersLogicResult {
     );
 
     const updateEstadoOrden = useCallback(
-        async (
-            ordenId: number,
-            nuevoEstado: OrderStatus
-        ): Promise<AdminActionResult<OrderApi>> => {
-            setUpdatingId(ordenId);
+        async (ordenId: number, nuevoEstado: OrderStatus): Promise<AdminActionResult<OrderApi>> => {
             try {
-                const updated = await orderApi.actualizarEstadoOrdenAdmin(ordenId, nuevoEstado);
-                setOrdenes((prev) => prev.map((o) => (o.id === ordenId ? updated : o)));
-                if (ordenDetalle?.id === ordenId) {
-                    setOrdenDetalle(updated);
-                }
-                showSuccess('Estado del pedido actualizado');
+                const updated = await updateStatusMutation.mutateAsync({ ordenId, nuevoEstado });
                 return { success: true, data: updated };
             } catch (err) {
                 if (handleAuthError(toErrorStatus(err))) {
@@ -118,21 +153,15 @@ export function useAdminOrdersLogic(): UseAdminOrdersLogicResult {
                 const message = toErrorMessage(err);
                 showError(message);
                 return { success: false, error: message };
-            } finally {
-                setUpdatingId(null);
             }
         },
-        [handleAuthError, showSuccess, showError, ordenDetalle]
+        [handleAuthError, showError, updateStatusMutation]
     );
 
     const abrirDetalle = useCallback(
         async (ordenId: number): Promise<AdminActionResult<OrderApi>> => {
-            setDetailModalOpen(true);
-            setOrdenDetalle(null);
-            setDetailLoading(true);
             try {
-                const data = await orderApi.obtenerOrdenAdmin(ordenId);
-                setOrdenDetalle(data);
+                const data = await detailMutation.mutateAsync(ordenId);
                 return { success: true, data };
             } catch (err) {
                 if (handleAuthError(toErrorStatus(err))) {
@@ -140,13 +169,10 @@ export function useAdminOrdersLogic(): UseAdminOrdersLogicResult {
                 }
                 const message = toErrorMessage(err);
                 showError(message);
-                setDetailModalOpen(false);
                 return { success: false, error: message };
-            } finally {
-                setDetailLoading(false);
             }
         },
-        [handleAuthError, showError]
+        [detailMutation, handleAuthError, showError]
     );
 
     const cerrarDetalle = useCallback(() => {
@@ -154,22 +180,27 @@ export function useAdminOrdersLogic(): UseAdminOrdersLogicResult {
         setOrdenDetalle(null);
     }, []);
 
+    const { refetch: queryRefetch } = query;
+    const refetch = useCallback(async () => {
+        await queryRefetch();
+    }, [queryRefetch]);
+
     return {
         ordenes,
         page,
         totalPages,
         totalElements,
-        loading,
+        loading: query.isLoading || (query.isFetching && query.isPlaceholderData),
         estadoFiltro,
         setEstadoFiltro,
-        error,
+        error: query.error ? toErrorMessage(query.error) : null,
         updatingId,
         irAPagina,
         updateEstadoOrden,
-        refetch: () => fetchPage(page),
+        refetch,
         detailModalOpen,
         ordenDetalle,
-        detailLoading,
+        detailLoading: detailMutation.isPending,
         abrirDetalle,
         cerrarDetalle,
     };

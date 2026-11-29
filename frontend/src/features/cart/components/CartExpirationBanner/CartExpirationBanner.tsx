@@ -1,4 +1,5 @@
-import { useCart, useToast } from '@/app/providers';
+import { useCart } from '@/app/providers';
+import { useToast } from '@/stores';
 import clsx from 'clsx';
 import styles from './CartExpirationBanner.module.css';
 

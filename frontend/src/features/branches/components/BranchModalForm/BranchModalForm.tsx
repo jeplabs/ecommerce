@@ -1,7 +1,6 @@
 import { useEffect, useMemo } from 'react';
 import { useForm } from 'react-hook-form';
-import { zodResolver } from '@hookform/resolvers/zod';
-import { useConfig } from '@/app/providers';
+import { zodResolver } from '@hookform/resolvers/zod';import { useConfig } from '@/app/providers';
 import { getTerritoryConfig } from '@/config/territories';
 import {
     branchFormSchema,

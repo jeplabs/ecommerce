@@ -1,6 +1,8 @@
-import { useState, useMemo, useCallback, useEffect } from 'react';
+import { useMemo, useCallback, useEffect } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
-import { useAuth, useCart, useToast } from '@/app/providers';
+import { keepPreviousData, useQuery } from '@tanstack/react-query';
+import { queryClient, queryKeys } from '@/lib';import { useAuth, useCart } from '@/app/providers';
+import { useToast } from '@/stores';
 import { Button, Pagination } from '@/components/ui';
 import { SortSelector } from '@/components/ui/SortSelector/SortSelector';
 import { ProductCard } from '../ProductCard/ProductCard';
@@ -49,52 +51,25 @@ export const ProductCatalog = ({
     const navigate = useNavigate();
     const [searchParams, setSearchParams] = useSearchParams();
 
-    const [serverData, setServerData] = useState<{
-        content: CatalogProduct[];
-        facets?: Record<string, SpecFacetOption[]>;
-        totalPages: number;
-        totalElements: number;
-    } | null>(null);
-    const [isFetchingServer, setIsFetchingServer] = useState<boolean>(false);
-    const [isInitialLoading, setIsInitialLoading] = useState<boolean>(productosExternos === null);
+    const isExternal = productosExternos !== null;
+    const apiQueryParams = useMemo(
+        () => toCatalogApiSearchParams(searchParams),
+        [searchParams]
+    );
 
-    useEffect(() => {
-        if (productosExternos !== null) return undefined;
-
-        let isMounted = true;
-        setIsFetchingServer(true);
-        if (!serverData) {
-            setIsInitialLoading(true);
-        }
-
-        const queryParams = toCatalogApiSearchParams(searchParams);
-
-        getCatalogo(queryParams)
-            .then((data) => {
-                if (!isMounted) return;
-                setServerData({
-                    content: (data.content || []) as CatalogProduct[],
-                    facets: data.facets as Record<string, SpecFacetOption[]> | undefined,
-                    totalPages: data.totalPages ?? 1,
-                    totalElements: data.totalElements ?? 0,
-                });
-            })
-            .catch((err) => {
-                console.error('Error al cargar catálogo del servidor:', err);
-                if (!isMounted) return;
-                setServerData({ content: [], totalPages: 1, totalElements: 0 });
-            })
-            .finally(() => {
-                if (isMounted) {
-                    setIsFetchingServer(false);
-                    setIsInitialLoading(false);
-                }
-            });
-
-        return () => {
-            isMounted = false;
-        };
-    }, [productosExternos, searchParams]);
+    const {
+        data: serverData,
+        isLoading: isInitialLoading,
+        isFetching: isFetchingServer,
+    } = useQuery(
+        {
+            queryKey: queryKeys.products.publicList(apiQueryParams.toString()),
+            queryFn: () => getCatalogo(apiQueryParams),
+            enabled: !isExternal,
+            placeholderData: keepPreviousData,
+        },
+        queryClient
+    );
 
     const sortSelectValue = useMemo(
         () => getPersistedSortParam(searchParams) ?? '',
@@ -102,13 +77,12 @@ export const ProductCatalog = ({
     );
     const searchTerm = searchParams.get('search') || '';
 
-    const isExternal = productosExternos !== null;
     const productosAUsar = isExternal
         ? productosExternos
-        : (serverData?.content || []);
+        : ((serverData?.content || []) as CatalogProduct[]);
     const serverFacets = isExternal
         ? (facetsExternas || undefined)
-        : serverData?.facets;
+        : (serverData?.facets as Record<string, SpecFacetOption[]> | undefined);
     const initialLoadingAUsar = isExternal ? loadingExterno : isInitialLoading;
     const isFetchingAUsar = isExternal ? loadingExterno : isFetchingServer;
 

@@ -1,5 +1,6 @@
-import { describe, expect, it, beforeEach } from 'vitest';
+import { describe, expect, it, beforeEach, vi } from 'vitest';
 import { getCatalogo, invalidateCatalogoCache } from './catalogApi';
+import { queryClient, queryKeys } from '@/lib';
 import { mockProduct } from '@/test/msw/fixtures/products';
 
 describe('catalogApi', () => {
@@ -15,20 +16,18 @@ describe('catalogApi', () => {
         expect(page.content.some((p) => p.slug === mockProduct.slug)).toBe(true);
     });
 
-    it('getCatalogo usa caché para la misma query y forceFresh la ignora', async () => {
+    it('getCatalogo consulta con query string y soporta forceFresh', async () => {
         const first = await getCatalogo('page=0&size=10');
-        const second = await getCatalogo('page=0&size=10');
-        expect(second).toBe(first);
-
         const fresh = await getCatalogo('page=0&size=10', { forceFresh: true });
+
         expect(fresh).not.toBe(first);
         expect(fresh.content.length).toBe(first.content.length);
     });
 
-    it('invalidateCatalogoCache limpia la caché', async () => {
-        const first = await getCatalogo();
+    it('invalidateCatalogoCache delega la invalidación en TanStack Query', () => {
+        const spy = vi.spyOn(queryClient, 'invalidateQueries');
         invalidateCatalogoCache();
-        const afterClear = await getCatalogo();
-        expect(afterClear).not.toBe(first);
+        expect(spy).toHaveBeenCalledWith({ queryKey: queryKeys.products.all });
+        spy.mockRestore();
     });
 });

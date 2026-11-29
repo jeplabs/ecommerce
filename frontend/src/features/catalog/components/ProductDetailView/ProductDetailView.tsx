@@ -1,4 +1,5 @@
-import { useCategorias, useCart } from '@/app/providers';
+import { useCart } from '@/app/providers';
+import { useCategorias } from '@/features/catalog';
 import Breadcrumbs from '@/components/ui/Breadcrumbs/Breadcrumbs';
 import { Button } from '@/components/ui/Button';
 import { formatCurrency } from '@/utils/format';

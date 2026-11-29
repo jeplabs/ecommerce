@@ -1,6 +1,5 @@
 import { useState, useEffect, useCallback } from 'react';
-import { useNavigate } from 'react-router-dom';
-import { useToast } from '@/app/providers';
+import { useNavigate } from 'react-router-dom';import { useToast } from '@/stores';
 import { authApi, type UserApi, type UserRole } from '@/features/auth';
 import { ApiError, getAccessToken, redirectUnauthorized } from '@/lib';
 import type { AdminActionResult, UseAdminUserResult } from '../types';

@@ -1,6 +1,6 @@
 import { useState } from 'react';
-import type { NavigateFunction } from 'react-router-dom';
-import { useProduct, useCategorias, useToast } from '@/app/providers';
+import type { NavigateFunction } from 'react-router-dom';import { useAdminProductsMutations, useCategorias } from '@/features/catalog';
+import { useToast } from '@/stores';
 import type { CreateProductRequest } from '@/features/catalog';
 import { ProductForm } from '../ProductForm';
 import { FieldError } from '@/components/ui/FormField';
@@ -13,7 +13,7 @@ type AdminProductNewViewProps = {
 };
 
 export default function AdminProductNewView({ onNavigate }: AdminProductNewViewProps) {
-    const { createProduct, loading } = useProduct();
+    const { createProduct, loading } = useAdminProductsMutations();
     const { arbolCategorias } = useCategorias();
     const { showSuccess, showError } = useToast();
     const [error, setError] = useState<string | null>(null);

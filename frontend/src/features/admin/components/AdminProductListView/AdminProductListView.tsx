@@ -1,5 +1,6 @@
 import type { NavigateFunction } from 'react-router-dom';
-import { useCategorias, useProduct, useToast } from '@/app/providers';
+import { useCategorias, useAdminProductsMutations } from '@/features/catalog';
+import { useToast } from '@/stores';
 import type { ProductAdminApi } from '@/features/catalog';
 import { Button } from '@/components/ui/Button';
 import { Pagination } from '@/components/ui';
@@ -42,7 +43,7 @@ function formatEstado(estado: string | undefined): string {
 export default function AdminProductListView({ onNavigate }: AdminProductListViewProps) {
     const { showSuccess, showError } = useToast();
     const { arbolCategorias } = useCategorias();
-    const { reloadProducts } = useProduct();
+    const { reloadProducts } = useAdminProductsMutations();
     const {
         productos,
         loading,

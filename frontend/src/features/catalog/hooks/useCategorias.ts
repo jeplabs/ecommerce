@@ -1,128 +1,35 @@
-import { useState, useEffect, useCallback } from 'react';
+import { useCallback } from 'react';
+import { useQuery } from '@tanstack/react-query';
+import { queryClient, queryKeys } from '@/lib';
 import { categoryApi } from '../api';
-import type { CategoryApi, CreateCategoryRequest } from '../types';
+import type { CategoryApi } from '../types';
 
-let cachedCategories: CategoryApi[] | null = null;
-let categoriesFetchPromise: Promise<CategoryApi[]> | null = null;
+const EMPTY_CATEGORIES: CategoryApi[] = [];
 
-async function getOrFetchCategories(): Promise<CategoryApi[]> {
-    if (cachedCategories !== null) return cachedCategories;
-    if (!categoriesFetchPromise) {
-        categoriesFetchPromise = categoryApi
-            .getAll()
-            .then((data) => {
-                if (Array.isArray(data)) {
-                    cachedCategories = data;
-                }
-                return data;
-            })
-            .finally(() => {
-                categoriesFetchPromise = null;
-            });
-    }
-    return categoriesFetchPromise;
-}
-
+/**
+ * Hook público de lectura del árbol de categorías con TanStack Query.
+ * Las mutaciones administrativas viven en `useAdminCategorias`.
+ */
 export function useCategorias() {
-    const hasCachedCategories = cachedCategories !== null;
-    const [arbolCategorias, setArbolCategorias] = useState<CategoryApi[]>(
-        cachedCategories ?? []
+    const { data, isLoading, refetch } = useQuery(
+        {
+            queryKey: queryKeys.categories.tree(),
+            queryFn: () => categoryApi.getAll(),
+        },
+        queryClient
     );
-    const [loading, setLoading] = useState(!hasCachedCategories);
+
+    const arbolCategorias = data ?? EMPTY_CATEGORIES;
 
     const reloadCategorias = useCallback(async () => {
-        cachedCategories = null;
-        setLoading(true);
-        try {
-            const data = await getOrFetchCategories();
-            setArbolCategorias(data);
-            return data;
-        } catch (error) {
-            console.error('Error al recargar categorías:', error);
-            setArbolCategorias([]);
-            return [];
-        } finally {
-            setLoading(false);
-        }
-    }, []);
-
-    useEffect(() => {
-        let isMounted = true;
-        const fetchCategorias = async () => {
-            if (cachedCategories === null) {
-                setLoading(true);
-            }
-            try {
-                const data = await getOrFetchCategories();
-                if (isMounted) setArbolCategorias(data);
-            } catch (error) {
-                console.error('Error general al cargar datos:', error);
-            } finally {
-                if (isMounted) setLoading(false);
-            }
-        };
-        void fetchCategorias();
-        return () => {
-            isMounted = false;
-        };
-    }, []);
-
-    const createCategory = useCallback(
-        async (categoriaDatos: CreateCategoryRequest) => {
-            setLoading(true);
-            try {
-                const nuevaCategoria = await categoryApi.create(categoriaDatos);
-                await reloadCategorias();
-                return nuevaCategoria;
-            } catch (error) {
-                console.error('Error al crear la categoría:', error);
-                throw error;
-            } finally {
-                setLoading(false);
-            }
-        },
-        [reloadCategorias]
-    );
-
-    const updateCategory = useCallback(
-        async (id: number, categoriaDatos: CreateCategoryRequest) => {
-            setLoading(true);
-            try {
-                const actualizada = await categoryApi.update(id, categoriaDatos);
-                await reloadCategorias();
-                return actualizada;
-            } catch (error) {
-                console.error('Error al actualizar la categoría:', error);
-                throw error;
-            } finally {
-                setLoading(false);
-            }
-        },
-        [reloadCategorias]
-    );
-
-    const deleteCategory = useCallback(
-        async (id: number) => {
-            setLoading(true);
-            try {
-                await categoryApi.deleteCategory(id);
-                await reloadCategorias();
-            } catch (error) {
-                console.error('Error al eliminar la categoría:', error);
-                throw error;
-            } finally {
-                setLoading(false);
-            }
-        },
-        [reloadCategorias]
-    );
+        await queryClient.invalidateQueries({ queryKey: queryKeys.categories.all });
+        const result = await refetch();
+        return result.data ?? EMPTY_CATEGORIES;
+    }, [refetch]);
 
     return {
         arbolCategorias,
-        loading,
-        createCategory,
-        updateCategory,
-        deleteCategory,
+        loading: isLoading,
         reloadCategorias,
     };
 }

@@ -11,8 +11,7 @@ import {
     type UpdateBannerRequest,
 } from '../types';
 
-const getToken = () =>
-    getAccessToken() ?? (typeof window !== 'undefined' ? localStorage.getItem('token') : null);
+const getToken = () => getAccessToken();
 
 function throwApiError(response: Response, raw: unknown, fallback: string): never {
     notifyUnauthorizedIfNeeded(response.status);

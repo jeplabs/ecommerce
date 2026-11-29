@@ -1,4 +1,5 @@
-import { useCart, useToast } from '@/app/providers';
+import { useCart } from '@/app/providers';
+import { useToast } from '@/stores';
 import { Button } from '@/components/ui/Button';
 import styles from './CartExpiredModal.module.css';
 

@@ -1,6 +1,4 @@
-import { AppRouter } from '@/app/router';
-import { AppProviders } from '@/app/providers';
-
+import { AppRouter } from '@/app/router';import { AppProviders } from '@/app/providers';
 function App() {
     return (
         <AppProviders>

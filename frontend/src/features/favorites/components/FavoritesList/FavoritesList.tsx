@@ -1,6 +1,8 @@
 import { useEffect } from 'react';
 import { useNavigate, Link } from 'react-router-dom';
-import { useFavorites, useProduct, useToast } from '@/app/providers';
+import { useProducts } from '@/features/catalog';
+import { useFavorites } from '@/features/favorites';
+import { useToast } from '@/stores';
 import { Button } from '@/components/ui/Button';
 import { Pagination } from '@/components/ui';
 import { ProductImage } from '@/components/ui/ProductImage';
@@ -19,7 +21,7 @@ export function FavoritesList() {
         totalElements,
         reloadFavorites,
     } = useFavorites();
-    const { productos } = useProduct();
+    const { productos } = useProducts();
     const { showError } = useToast();
 
     useEffect(() => {

@@ -1,6 +1,5 @@
 import { useState, useEffect, useMemo, type ChangeEvent, type FormEvent } from 'react';
-import type { AddressApi, AddressFormValues, AddressActionResult } from '../../types';
-import { useConfig } from '@/app/providers';
+import type { AddressApi, AddressFormValues, AddressActionResult } from '../../types';import { useConfig } from '@/app/providers';
 import { getTerritoryConfig } from '@/config/territories';
 import { Button } from '@/components/ui/Button';
 import { FormField } from '@/components/ui/FormField';

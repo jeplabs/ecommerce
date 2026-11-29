@@ -2,7 +2,7 @@ import { describe, it, expect, vi } from 'vitest';
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import CheckoutReservationBanner from './CheckoutReservationBanner';
 import { CartContext, type CartContextValue } from '@/app/providers/cart-context';
-import { ToastContext, type ToastContextValue } from '@/app/providers/toast-context';
+import { useToastStore } from '@/stores/toast-store';
 
 function createMockCart(overrides: Partial<CartContextValue> = {}): CartContextValue {
     return {
@@ -48,15 +48,6 @@ function createMockCart(overrides: Partial<CartContextValue> = {}): CartContextV
     };
 }
 
-function createMockToast(): ToastContextValue {
-    return {
-        showSuccess: vi.fn(),
-        showError: vi.fn(),
-        showWarning: vi.fn(),
-        showInfo: vi.fn(),
-    };
-}
-
 describe('CheckoutReservationBanner', () => {
     it('retorna null si el carrito está vacío o no hay expiración', () => {
         const cart = createMockCart({ isEmpty: true, items: [] });
@@ -90,14 +81,12 @@ describe('CheckoutReservationBanner', () => {
 
     it('llama a renovarCart y muestra toast de éxito al pulsar extender', async () => {
         const cart = createMockCart({ segundosRestantes: 300 });
-        const toast = createMockToast();
+        const showSuccessSpy = vi.spyOn(useToastStore.getState(), 'showSuccess');
 
         render(
-            <ToastContext.Provider value={toast}>
-                <CartContext.Provider value={cart}>
-                    <CheckoutReservationBanner />
-                </CartContext.Provider>
-            </ToastContext.Provider>
+            <CartContext.Provider value={cart}>
+                <CheckoutReservationBanner />
+            </CartContext.Provider>
         );
 
         const btn = screen.getByRole('button', { name: /extender/i });
@@ -105,8 +94,9 @@ describe('CheckoutReservationBanner', () => {
 
         await waitFor(() => {
             expect(cart.renovarCart).toHaveBeenCalledTimes(1);
-            expect(toast.showSuccess).toHaveBeenCalledWith('Reserva extendida exitosamente');
+            expect(showSuccessSpy).toHaveBeenCalledWith('Reserva extendida exitosamente');
         });
+        showSuccessSpy.mockRestore();
     });
 });
 

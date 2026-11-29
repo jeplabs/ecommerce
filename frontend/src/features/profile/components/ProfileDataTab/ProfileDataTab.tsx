@@ -1,4 +1,5 @@
-import { useProfile, useAuth, useToast } from '@/app/providers';
+import { useProfile, useAuth } from '@/app/providers';
+import { useToast } from '@/stores';
 import { useState, type ChangeEvent, type FormEvent } from 'react';
 
 import { getInitials } from '@/utils/format';

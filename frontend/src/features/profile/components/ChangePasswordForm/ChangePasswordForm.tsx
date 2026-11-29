@@ -1,5 +1,5 @@
-import { useState, type ChangeEvent, type FormEvent } from 'react';
-import { useProfile, useToast } from '@/app/providers';
+import { useState, type ChangeEvent, type FormEvent } from 'react';import { useProfile } from '@/app/providers';
+import { useToast } from '@/stores';
 import { updatePasswordFormSchema } from '../../types';
 import { Button } from '@/components/ui/Button';
 import { FormField } from '@/components/ui/FormField';

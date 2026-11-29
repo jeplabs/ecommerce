@@ -15,6 +15,10 @@ import { resetDynamicUsers } from './msw/fixtures/users-registry';
 import { resetMockOrderIds } from './msw/fixtures/orders';
 import { server } from './msw/server';
 import { clearAuthTokens } from '@/lib/auth-token-store';
+import { resetQueryClientCache } from '@/lib/react-query';
+import { resetToastStore } from '@/stores/toast-store';
+import { resetFavoritesStore } from '@/features/favorites/store/favorites-store';
+import { resetCartUiStore } from '@/features/cart/store/cart-ui-store';
 
 beforeAll(() => {
     if (typeof Element.prototype.scrollTo !== 'function') {
@@ -45,6 +49,10 @@ afterEach(() => {
     resetDynamicUsers();
     resetMockOrderIds();
     clearAuthTokens();
+    resetQueryClientCache();
+    resetToastStore();
+    resetFavoritesStore();
+    resetCartUiStore();
     localStorage.clear();
     sessionStorage.clear();
 });

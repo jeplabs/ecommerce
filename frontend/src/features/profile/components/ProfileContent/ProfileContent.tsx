@@ -1,5 +1,4 @@
-import { Navigate, useLocation, useNavigate } from 'react-router-dom';
-import { useProfile } from '@/app/providers';
+import { Navigate, useLocation, useNavigate } from 'react-router-dom';import { useProfile } from '@/app/providers';
 import pageStyles from '../ProfileView/ProfileView.module.css';
 import { isProfilePath, PROFILE_TAB_PATHS } from '@/features/profile/lib/profileRoutes';
 import type { ProfileTabId } from '@/app/providers';

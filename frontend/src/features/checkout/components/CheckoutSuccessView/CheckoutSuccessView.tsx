@@ -1,6 +1,5 @@
 import { useEffect, useState } from 'react';
-import { useLocation, useSearchParams, Navigate } from 'react-router-dom';
-import { useCart } from '@/app/providers';
+import { useLocation, useSearchParams, Navigate } from 'react-router-dom';import { useCart } from '@/app/providers';
 import type { OrderApi } from '../../types/order';
 import { orderApi } from '../../api/orderApi';
 import {

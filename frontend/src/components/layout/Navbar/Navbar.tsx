@@ -1,9 +1,8 @@
-import { useState, useEffect, useCallback } from 'react';
-import { Link, useNavigate, useSearchParams, useLocation } from 'react-router-dom';
-import { useAuth, useCart } from '@/app/providers';
+import { useState, useEffect } from 'react';
+import { Link, useNavigate, useSearchParams, useLocation } from 'react-router-dom';import { useAuth, useCart } from '@/app/providers';
 import { useClickOutside } from '@/hooks';
 import { LoginDropdown } from '@/features/auth';
-import { CartDrawer } from '@/features/cart';
+import { CartDrawer, useCartUiStore } from '@/features/cart';
 import styles from './Navbar.module.css';
 
 export default function Navbar() {
@@ -16,7 +15,10 @@ export default function Navbar() {
     const isAtCatalogo = location.pathname === '/catalogo';
 
     const [isMenuOpen, setIsMenuOpen] = useState(false);
-    const [isCartOpen, setIsCartOpen] = useState(false);
+    const isCartOpen = useCartUiStore((s) => s.isCartOpen);
+    const openCart = useCartUiStore((s) => s.openCart);
+    const closeCart = useCartUiStore((s) => s.closeCart);
+    const toggleCart = useCartUiStore((s) => s.toggleCart);
     const [searchTerm, setSearchTerm] = useState(searchParams.get('search') || '');
 
     const menuRef = useClickOutside<HTMLDivElement>(() => {
@@ -25,10 +27,6 @@ export default function Navbar() {
 
     const toggleMenu = () => setIsMenuOpen(!isMenuOpen);
     const closeMenu = () => setIsMenuOpen(false);
-
-    const openCart = useCallback(() => setIsCartOpen(true), []);
-    const closeCart = useCallback(() => setIsCartOpen(false), []);
-    const toggleCart = useCallback(() => setIsCartOpen((open) => !open), []);
 
     useEffect(() => {
         if (isAtCatalogo) {

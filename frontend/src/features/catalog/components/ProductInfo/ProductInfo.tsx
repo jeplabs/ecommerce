@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import clsx from 'clsx';
-import { useAuth, useToast } from '@/app/providers';
+import clsx from 'clsx';import { useAuth } from '@/app/providers';
+import { useToast } from '@/stores';
 import type { ProductApi } from '../../types';
 import type { CartActionResult } from '@/features/cart';
 import { Button } from '@/components/ui/Button';

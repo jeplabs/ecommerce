@@ -47,6 +47,7 @@ Diseños técnicos, RFCs y tareas planificadas pendientes de ejecución:
 
 | Documento | Estado | Descripción |
 |---|---|---|
+| [plan-migracion-tanstack-query-zustand.md](./proposals/plan-migracion-tanstack-query-zustand.md) | Completado (5 Fases Implementadas al 100%) | Diagnóstico arquitectónico de estado en el frontend (Context vs. Zustand vs. Redux vs. TanStack Query) y migración completa en 5 fases a TanStack Query (`useQuery` + `useMutation`) y Zustand atómico bajo Bulletproof React. |
 | [especificacion-gestion-banners-home.md](./proposals/especificacion-gestion-banners-home.md) | Completado (Frontend y Backend Operativos) | Especificación técnica e integración completa del módulo de banners: API REST, Cloudinary, panel administrativo (`/admin/banners`), carrusel dinámico en Home y suite de accesibilidad WCAG 2.1 AA. |
 | [plan-gestion-banners-home.md](./proposals/plan-gestion-banners-home.md) | Propuesta Histórica | Diseño arquitectónico conceptual previo a la creación del backend de banners. |
 | [buscador-global-catalogo-multicampo.md](./proposals/buscador-global-catalogo-multicampo.md) | Completado (Frontend y Backend Operativos) | Especificación e implementación de búsqueda global multicampo, normalización diacrítica, ranking por relevancia y expansión dinámica de sinónimos. |

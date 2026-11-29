@@ -5,6 +5,7 @@ import { describe, expect, it, beforeEach } from 'vitest';
 import { AppProviders } from '@/app/providers/AppProviders';
 import { useAdminBranches } from './useAdminBranches';
 import { mockAdminAuthTokenResponse } from '@/test/msw/fixtures/auth';
+import { setAccessToken } from '@/lib/auth-token-store';
 import { resetDynamicBranches } from '@/test/msw/fixtures/branches-registry';
 
 function createWrapper() {
@@ -18,8 +19,7 @@ function createWrapper() {
 }
 
 function seedAdminToken() {
-    localStorage.setItem('token', mockAdminAuthTokenResponse.token);
-    localStorage.setItem('rol', 'ROLE_ADMIN');
+    setAccessToken(mockAdminAuthTokenResponse.token);
 }
 
 describe('useAdminBranches', () => {
@@ -59,7 +59,9 @@ describe('useAdminBranches', () => {
         });
 
         expect(res?.success).toBe(true);
-        expect(result.current.branches.some((b) => b.nombre === 'Tienda Las Américas')).toBe(true);
+        await waitFor(() => {
+            expect(result.current.branches.some((b) => b.nombre === 'Tienda Las Américas')).toBe(true);
+        });
     });
 
     it('actualiza una sucursal existente', async () => {
@@ -78,8 +80,10 @@ describe('useAdminBranches', () => {
             });
         });
 
-        const updated = result.current.branches.find((b) => b.id === target.id);
-        expect(updated?.nombre).toBe('Tienda Centro Renovada');
+        await waitFor(() => {
+            const updated = result.current.branches.find((b) => b.id === target.id);
+            expect(updated?.nombre).toBe('Tienda Centro Renovada');
+        });
     });
 
     it('activa y desactiva una sucursal', async () => {
@@ -97,15 +101,19 @@ describe('useAdminBranches', () => {
             await result.current.desactivarSucursal(target.id);
         });
 
-        let current = result.current.branches.find((b) => b.id === target.id);
-        expect(current?.activo).toBe(false);
+        await waitFor(() => {
+            const current = result.current.branches.find((b) => b.id === target.id);
+            expect(current?.activo).toBe(false);
+        });
 
         // Activar
         await act(async () => {
             await result.current.activarSucursal(target.id);
         });
 
-        current = result.current.branches.find((b) => b.id === target.id);
-        expect(current?.activo).toBe(true);
+        await waitFor(() => {
+            const current = result.current.branches.find((b) => b.id === target.id);
+            expect(current?.activo).toBe(true);
+        });
     });
 });

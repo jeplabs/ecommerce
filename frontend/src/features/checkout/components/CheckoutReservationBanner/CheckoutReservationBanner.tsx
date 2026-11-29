@@ -1,6 +1,5 @@
 import { useContext } from 'react';
-import { CartContext } from '@/app/providers/cart-context';
-import { ToastContext } from '@/app/providers/toast-context';
+import { CartContext } from '@/app/providers/cart-context';import { useToast } from '@/stores';
 import clsx from 'clsx';
 import styles from './CheckoutReservationBanner.module.css';
 
@@ -12,7 +11,7 @@ function formatTimer(seconds: number): string {
 
 export default function CheckoutReservationBanner() {
     const cart = useContext(CartContext);
-    const toast = useContext(ToastContext);
+    const toast = useToast();
 
     if (!cart) {
         return null;

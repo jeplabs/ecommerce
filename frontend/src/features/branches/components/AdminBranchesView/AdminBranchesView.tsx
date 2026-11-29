@@ -1,5 +1,4 @@
-import { useState } from 'react';
-import { useToast } from '@/app/providers';
+import { useState } from 'react';import { useToast } from '@/stores';
 import { useAdminBranches } from '../../hooks';
 import { AdminBranchesTable } from '../AdminBranchesTable/AdminBranchesTable';
 import { BranchModalForm } from '../BranchModalForm/BranchModalForm';

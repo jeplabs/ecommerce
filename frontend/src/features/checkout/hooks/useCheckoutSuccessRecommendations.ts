@@ -1,5 +1,5 @@
 import { useMemo } from 'react';
-import { useProduct } from '@/app/providers';
+import { useProducts } from '@/features/catalog';
 import { pickPostCheckoutProducts } from '../lib/checkout-recommendations';
 import type { OrderApi } from '../types';
 import type { ProductApi } from '@/features/catalog';
@@ -13,7 +13,7 @@ export function useCheckoutSuccessRecommendations(
     orden: OrderApi | null | undefined,
     limit = DEFAULT_LIMIT
 ) {
-    const { productos, loading } = useProduct();
+    const { productos, loading } = useProducts();
     const catalog = useMemo(() => (productos ?? []) as ProductApi[], [productos]);
 
     const recommended = useMemo(

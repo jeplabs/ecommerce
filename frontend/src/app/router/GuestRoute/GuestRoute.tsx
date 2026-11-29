@@ -1,5 +1,4 @@
-import type { ReactNode } from 'react';
-import { useAuth } from '@/app/providers';
+import type { ReactNode } from 'react';import { useAuth } from '@/app/providers';
 import { Navigate } from 'react-router-dom';
 
 type GuestRouteProps = {

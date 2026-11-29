@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import type { NavigateFunction } from 'react-router-dom';
-import { useCategorias, useProduct, useToast } from '@/app/providers';
+import { useCategorias, useAdminProductsMutations } from '@/features/catalog';
+import { useToast } from '@/stores';
 import {
     productsAdminApi,
     type ProductAdminApi,
@@ -82,7 +83,7 @@ function normalizeStatusToBackend(estado: string): ProductStatus {
 
 export default function AdminProductEditView({ productId, onNavigate }: AdminProductEditViewProps) {
     const { arbolCategorias } = useCategorias();
-    const { reloadProducts } = useProduct();
+    const { reloadProducts } = useAdminProductsMutations();
     const { showSuccess, showError } = useToast();
 
     const [productData, setProductData] = useState<ProductFormInitialData | null>(null);
