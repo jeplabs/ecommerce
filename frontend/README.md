@@ -9,7 +9,7 @@
 ![pnpm](https://img.shields.io/badge/pnpm-10.33-F69220?logo=pnpm&logoColor=white&style=flat-square)
 ![Architecture](https://img.shields.io/badge/Architecture-Bulletproof_React-000000?style=flat-square)
 ![Vitest](https://img.shields.io/badge/Tests-Vitest_4-6E9F18?logo=vitest&logoColor=white&style=flat-square)
-![Cypress](https://img.shields.io/badge/E2E-Cypress_15-17202C?logo=cypress&logoColor=white&style=flat-square)
+![Playwright](https://img.shields.io/badge/E2E-Playwright_1.65-2EAD33?logo=playwright&logoColor=white&style=flat-square)
 
 Single Page Application (SPA) para la plataforma **JEPLabs E-Commerce**, construida sobre **React 19**, **TypeScript**, **Vite 7**, **TanStack Query 5**, **Zustand 5** y la arquitectura **Bulletproof React (BPR)**. Consume la API REST en Spring Boot 4 (Java 21) y soporta operativa multimoneda y multipaís (Guatemala `GTQ` y Chile `CLP`).
 
@@ -66,8 +66,9 @@ VITE_CLOUDINARY_UPLOAD_PRESET=tu_upload_preset
 | `pnpm test` | Ejecuta la suite de pruebas unitarias y de integración con Vitest. |
 | `pnpm run test:watch` | Modo interactivo continuo para pruebas unitarias. |
 | `pnpm run test:coverage`| Genera reporte de cobertura de código con Vitest. |
-| `pnpm run test:e2e` | Ejecuta tests E2E con Cypress en modo headless. |
-| `pnpm run cypress:open` | Abre la interfaz gráfica interactiva de Cypress. |
+| `pnpm run test:e2e` | Ejecuta la suite E2E con Playwright (`e2e-gt` y `e2e-cl`). |
+| `pnpm run test:e2e:ui` | Abre la interfaz interactiva UI Mode de Playwright. |
+| `pnpm run test:e2e:report` | Abre el reporte HTML de la última ejecución de Playwright. |
 
 ---
 
@@ -124,5 +125,5 @@ src/
 
 ## Estrategia de Pruebas
 
-- **Pruebas Unitarias y de Integración (Vitest + RTL + MSW)**: Interceptan llamadas de red con Mock Service Worker (MSW), permitiendo probar flujos complejos de checkout, autenticación y catálogo sin depender del backend activo.
-- **Pruebas de Extremo a Extremo (Cypress)**: Verifican flujos de usuario reales en navegador (compra completa, filtros, navegación protegida).
+- **Pruebas Unitarias, Integración y Accesibilidad (Vitest 4 + RTL + `vitest-axe` + MSW 2)**: Interceptan llamadas de red con Mock Service Worker (MSW), validan accesibilidad WCAG 2.1 AA con `axe-core` y aíslan la caché de TanStack Query y los stores de Zustand entre tests.
+- **Pruebas de Extremo a Extremo (Playwright 1.65)**: Arquitectura basada en **Page Object Model (POM)** granular por vista (`e2e/pages/`), **Custom Fixtures (`test.extend`)**, locators semánticos (`getByRole`, `getByLabel`) y especificaciones organizadas por **Historias de Usuario (`e2e/specs/`)** con validación multipaís (`e2e-gt` y `e2e-cl`). Ver la [Guía de Mejores Prácticas de Testing 2026](./docs/guides/testing.md).

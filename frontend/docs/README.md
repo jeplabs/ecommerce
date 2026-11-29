@@ -30,7 +30,7 @@ Documentos que reflejan el comportamiento real de la aplicación en el código b
 | Documento | Descripción |
 |---|---|
 | [arquitectura-jwt-doble-token.md](./guides/arquitectura-jwt-doble-token.md) | Gestión de autenticación: Access Token JWT en memoria, Refresh Token en cookie `HttpOnly` y refresco automático transparente. |
-| [testing.md](./guides/testing.md) | Estrategia de testing en dos capas: pruebas unitarias/integración (Vitest, RTL, MSW) y E2E (Cypress). |
+| [testing.md](./guides/testing.md) | Guía maestra de mejores prácticas de testing 2026: Vitest 4, React Testing Library, `vitest-axe`, MSW 2, aislamiento de TanStack Query/Zustand y E2E con Playwright 1.65 (POM + Fixtures + User Stories + Locators Semánticos). |
 | [expiracion-carrito-checkout.md](./guides/expiracion-carrito-checkout.md) | Comportamiento del ciclo de vida del carrito, expiración deslizante y restauración ante HTTP `410 GONE`. |
 | [sucursales-retiro-tienda.md](./guides/sucursales-retiro-tienda.md) | Integración de retiro en tienda, selección consciente en checkout y administración de sucursales. |
 | [recuperacion-ordenes-checkout.md](./guides/recuperacion-ordenes-checkout.md) | Estrategia de resiliencia y recuperación de órdenes pendientes tras retornos de pasarelas (Webpay / QPayPro). |
@@ -48,6 +48,7 @@ Diseños técnicos, RFCs y tareas planificadas pendientes de ejecución:
 | Documento | Estado | Descripción |
 |---|---|---|
 | [plan-migracion-tanstack-query-zustand.md](./proposals/plan-migracion-tanstack-query-zustand.md) | Completado (5 Fases Implementadas al 100%) | Diagnóstico arquitectónico de estado en el frontend (Context vs. Zustand vs. Redux vs. TanStack Query) y migración completa en 5 fases a TanStack Query (`useQuery` + `useMutation`) y Zustand atómico bajo Bulletproof React. |
+| [diagnostico-estrategia-testing-playwright-2026.md](./proposals/diagnostico-estrategia-testing-playwright-2026.md) | Completado en Frontend (Pasos 1 y 3 Implementados; Paso 2 Backend Documentado) | Diagnóstico de estrategia de testing 2026, migración completa de Cypress 15 a Playwright 1.65 (POM + Custom Fixtures + User Stories + MSW) y propuesta de Testcontainers PostgreSQL para el equipo de Backend. |
 | [especificacion-gestion-banners-home.md](./proposals/especificacion-gestion-banners-home.md) | Completado (Frontend y Backend Operativos) | Especificación técnica e integración completa del módulo de banners: API REST, Cloudinary, panel administrativo (`/admin/banners`), carrusel dinámico en Home y suite de accesibilidad WCAG 2.1 AA. |
 | [plan-gestion-banners-home.md](./proposals/plan-gestion-banners-home.md) | Propuesta Histórica | Diseño arquitectónico conceptual previo a la creación del backend de banners. |
 | [buscador-global-catalogo-multicampo.md](./proposals/buscador-global-catalogo-multicampo.md) | Completado (Frontend y Backend Operativos) | Especificación e implementación de búsqueda global multicampo, normalización diacrítica, ranking por relevancia y expansión dinámica de sinónimos. |

@@ -33,7 +33,8 @@
             "@/config/*": ["src/config/*"],
             "@/hooks/*": ["src/hooks/*"],
             "@/assets/*": ["src/assets/*"],
-            "@/app/*": ["src/app/*"]
+            "@/app/*": ["src/app/*"],
+            "@/stores/*": ["src/stores/*"]
         },
         "ignoreDeprecations": "6.0"
     },

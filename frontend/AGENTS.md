@@ -13,7 +13,7 @@ Estas reglas aplican a todo el directorio `/frontend` (React 19 + TypeScript 6 +
   - Formularios y Validación: `react-hook-form` (7.x), `@hookform/resolvers` (5.x), `zod` (4.x).
   - Gestión de Estado: `@tanstack/react-query` (5.x, Server State y caché HTTP), `zustand` (5.x, Client/UI State con selectores atómicos) y React Context (`src/app/providers/` para `Config` y `Auth`).
   - Estilos y UI: CSS Modules (`*.module.css`), variables CSS nativas (design tokens), `clsx`. Fuentes autoalojadas `@fontsource/*`.
-  - Testing: `vitest` (4.x), `@testing-library/react` (16.x), `@testing-library/user-event` (14.x), `msw` (2.x), `cypress` (15.x).
+  - Testing: `vitest` (4.x), `@testing-library/react` (16.x), `@testing-library/user-event` (14.x), `vitest-axe` (`axe-core`), `msw` (2.x) y `@playwright/test` (1.65.x, E2E con Page Object Model en `e2e/`).
   - Gestor de paquetes: **`pnpm`** (versión 9 o 10).
 - **PROHIBIDO asumir o importar librerías no instaladas**:
   - **NO uses Axios** (el cliente HTTP usa `fetch` / `fetchWithAuth` nativo encapsulado en `src/lib/`).

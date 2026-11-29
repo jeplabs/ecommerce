@@ -1,761 +1,318 @@
-# Testing — Frontend JEPLabs
+# Guía de Mejores Prácticas de Testing Frontend (Estándar 2026) — JEPLabs E-Commerce
 
-Guía detallada de la estrategia de pruebas del frontend: **Vitest** + **React Testing Library** + **MSW** para unit/integration, y **Cypress** para E2E.
+Esta guía documenta la arquitectura, convenciones y mejores prácticas profesionales de testing del frontend de **JEPLabs E-Commerce** bajo **Bulletproof React (BPR)**:
 
-Para un resumen rápido, ver la sección [Testing](../README.md#testing) del README principal.
-
----
-
-## Tabla de contenidos
-
-- [Stack y responsabilidades](#stack-y-responsabilidades)
-- [Scripts](#scripts)
-- [Estructura de archivos](#estructura-de-archivos)
-- [Tests unitarios e integración (Vitest)](#tests-unitarios-e-integración-vitest)
-- [Mock de API con MSW](#mock-de-api-con-msw)
-- [Tests E2E (Cypress)](#tests-e2e-cypress)
-- [Fixtures compartidos](#fixtures-compartidos)
-- [Tests incluidos](#tests-incluidos)
-- [Evaluación de buenas prácticas](#evaluación-de-buenas-prácticas)
-- [Plan propuesto de cobertura](#plan-propuesto-de-cobertura)
-- [Cómo añadir tests nuevos](#cómo-añadir-tests-nuevos)
-- [TypeScript en Cypress (`cy` en rojo)](#typescript-en-cypress-cy-en-rojo)
-- [Troubleshooting](#troubleshooting)
+- **Pruebas Unitarias y de Integración**: **Vitest 4** + **React Testing Library (RTL 16)** + **User Event 14**.
+- **Accesibilidad Automatizada (WCAG 2.1 AA)**: **`vitest-axe` (`axe-core`)**.
+- **Simulación de Red (API Mocking)**: **MSW 2 (Mock Service Worker)** con registros dinámicos en memoria (`*-registry.ts`).
+- **Aislamiento de Estado**: Limpieza determinista de **TanStack Query 5** (`QueryClient`) y **Zustand 5** en cada test.
+- **Pruebas End-to-End (E2E)**: **Playwright 1.65** con **Page Object Model (POM) granular por vista**, **Custom Fixtures (`test.extend`)**, **Jerarquía de Locators Semánticos (`getByRole`, `getByLabel`)** y organización por **Historias de Usuario (`e2e/specs/`)**.
 
 ---
 
-## Stack y responsabilidades
+## Tabla de Contenidos
 
-| Herramienta | Uso | Entorno |
-|-------------|-----|---------|
-| [Vitest](https://vitest.dev/) | Unit tests, helpers puros, funciones de API | `jsdom` (Node) |
-| [React Testing Library](https://testing-library.com/react) | Render de componentes, interacción de usuario | `jsdom` |
-| [@testing-library/jest-dom](https://github.com/testing-library/jest-dom) | Matchers (`toBeInTheDocument`, etc.) | Vitest |
-| [MSW](https://mswjs.io/) | Interceptar `fetch` en tests unitarios | `msw/node` (`setupServer`) |
-| [Cypress](https://www.cypress.io/) | Flujos completos en navegador real | Electron (headless o UI) |
-| [start-server-and-test](https://github.com/bahmutov/start-server-and-test) | Levantar Vite antes de Cypress E2E | Shell |
-
-**División de mocks:**
-
-- **Vitest** → MSW (`src/test/msw/server.ts`) intercepta peticiones antes de salir del proceso Node.
-- **Cypress** → `cy.intercept()` en `cypress/support/commands.ts`, reutilizando los **mismos fixtures** que MSW (`src/test/msw/fixtures/`).
-
-Así los datos de prueba son consistentes entre capas sin duplicar JSON.
+1. [Arquitectura del Trofeo de Testing y Responsabilidades](#1-arquitectura-del-trofeo-de-testing-y-responsabilidades)
+2. [Scripts Oficiales de Ejecución](#2-scripts-oficiales-de-ejecución)
+3. [Estructura de Archivos y Convención de Extensiones](#3-estructura-de-archivos-y-convención-de-extensiones)
+4. [Jerarquía Oficial de Locators Orientados al Usuario (RTL y Playwright)](#4-jerarquía-oficial-de-locators-orientados-al-usuario-rtl-y-playwright)
+5. [Pruebas Unitarias e Integración con Vitest 4 + React Testing Library](#5-pruebas-unitarias-e-integración-con-vitest-4--react-testing-library)
+6. [Aislamiento de TanStack Query 5 y Zustand 5 en Tests](#6-aislamiento-de-tanstack-query-5-y-zustand-5-en-tests)
+7. [Pruebas de Accesibilidad Automatizadas con `vitest-axe` (`*.a11y.test.tsx`)](#7-pruebas-de-accesibilidad-automatizadas-con-vitest-axe-a11ytesttsx)
+8. [Simulación de API con MSW 2 y Registros Dinámicos (`*-registry.ts`)](#8-simulación-de-api-con-msw-2-y-registros-dinámicos--registryts)
+9. [Arquitectura E2E con Playwright 1.65 (POM + Fixtures + User Stories)](#9-arquitectura-e2e-con-playwright-165-pom--fixtures--user-stories)
+10. [Cobertura de Código (`vite.config.ts`) y Criterios de Calidad](#10-cobertura-de-código-viteconfigts-y-criterios-de-calidad)
 
 ---
 
-## Scripts
+## 1. Arquitectura del Trofeo de Testing y Responsabilidades
 
-Todos los comandos usan **pnpm** (incluido E2E; no se invoca `npm run` internamente).
+Seguimos el modelo de **Testing Trophy** adaptado a aplicaciones React modernas con estado de servidor en TanStack Query y estado de UI en Zustand:
+
+| Capa | Herramienta | Patrón de Archivo | Qué Verifica |
+|---|---|---|---|
+| **1. Estático** | TypeScript 6 (`strict: true`) + ESLint 9 | `*.ts`, `*.tsx` | Contratos de tipos, esquemas inferidos de Zod y reglas de React Hooks. |
+| **2. Unitario** | Vitest 4 | `src/**/*.test.ts` | Funciones puras (`utils/`, `lib/`), validadores Zod, formateadores de moneda (`GTQ`/`CLP`), cálculos de árbol de categorías y stores aislados. |
+| **3. Integración (Componentes y Hooks)** | Vitest 4 + RTL + MSW 2 | `src/**/*.test.tsx` | Componentes y hooks de dominio (`useQuery`, `useMutation`, Zustand) interactuando contra respuestas HTTP simuladas por MSW. |
+| **4. Accesibilidad (a11y)** | Vitest 4 + `vitest-axe` | `src/**/*.a11y.test.tsx` | Cumplimiento de normas **WCAG 2.1 AA** (roles ARIA, etiquetas de formulario, modales, estados vacíos y alertas de error). |
+| **5. End-to-End (E2E)** | Playwright 1.65 | `e2e/specs/**/*.spec.ts` | Viajes de usuario completos (User Journeys) en navegador Chromium real, incluyendo flujos multipaís (`e2e-gt` y `e2e-cl`). |
+
+---
+
+## 2. Scripts Oficiales de Ejecución
+
+Todos los comandos se ejecutan con **`pnpm`** dentro de `/frontend` (o desde la raíz con `pnpm --dir frontend <script>`):
 
 | Comando | Descripción |
-|---------|-------------|
-| `pnpm test` | Vitest — una pasada |
-| `pnpm test:watch` | Vitest en modo watch |
-| `pnpm test:coverage` | Vitest + cobertura (`coverage/` con reporter v8) |
-| `pnpm cypress:open` | Cypress Test Runner (UI) — requiere dev server manual o `test:e2e:open` |
-| `pnpm cypress:run` | Cypress headless — requiere app en `http://localhost:5173` |
-| `pnpm test:e2e` | `pnpm dev` + espera al puerto 5173 + `pnpm cypress:run` |
-| `pnpm test:e2e:open` | Igual que arriba pero abre la UI de Cypress |
-
-Los scripts `test:e2e*` ejecutan explícitamente:
-
-```text
-start-server-and-test 'pnpm dev' http://localhost:5173 'pnpm cypress:run'
-```
+|---|---|
+| `pnpm test` | Ejecuta toda la suite de Vitest (unitarios, integración y accesibilidad) en una pasada (`--pool=threads`). |
+| `pnpm run test:watch` | Ejecuta Vitest en modo interactivo continuo durante el desarrollo. |
+| `pnpm run test:coverage` | Genera el reporte de cobertura V8 (`coverage/`) sobre toda la estructura Bulletproof React. |
+| `pnpm exec playwright install chromium` | *(Una sola vez por máquina)* Descarga el binario oficial de Chromium para Playwright. |
+| `pnpm run test:e2e` | Ejecuta la suite completa de Playwright (`e2e-gt` y `e2e-cl`), levantando Vite automáticamente si no está activo. |
+| `pnpm run test:e2e:ui` | Abre el **UI Mode** interactivo de Playwright con línea de tiempo, inspección de DOM y trazas de red. |
+| `pnpm run test:e2e:report` | Abre el último reporte HTML generado por Playwright. |
 
 ---
 
-## Estructura de archivos
+## 3. Estructura de Archivos y Convención de Extensiones
+
+Para evitar colisiones entre **Vitest** y **Playwright**, la separación por extensión y ubicación es estricta:
+
+- **`src/**/*.test.ts` / `src/**/*.test.tsx`**: Colocalizados junto al código fuente que prueban (ejecutados exclusivamente por **Vitest**).
+- **`src/**/*.a11y.test.tsx`**: Pruebas de accesibilidad con `vitest-axe` colocalizadas junto a su vista o componente (ejecutadas por **Vitest**).
+- **`e2e/specs/**/*.spec.ts`**: Especificaciones End-to-End agrupadas por dominio e historia de usuario (ejecutadas exclusivamente por **Playwright**).
 
 ```text
 frontend/
-├── cypress/
-│   ├── e2e/                    # Specs E2E (*.cy.ts)
-│   │   ├── auth.cy.ts
-│   │   └── catalog.cy.ts
-│   ├── support/
-│   │   ├── e2e.ts              # Carga commands
-│   │   └── commands.ts         # cy.stubShopApi(), stubAuthApi(), …
-│   └── tsconfig.json           # Tipos Cypress para el IDE
+├── e2e/                                            # Suite E2E con Playwright 1.65
+│   ├── fixtures/
+│   │   ├── api-mock.ts                             # Controlador de red conectado a los registries de MSW
+│   │   └── test.ts                                 # Fixture base.extend (inyecta apiMock y Page Objects)
+│   ├── pages/                                      # Page Object Models (1 clase por ruta/vista)
+│   │   ├── LoginPage.ts                            # /login y acciones de sesión en Navbar
+│   │   ├── RegisterPage.ts                         # /register
+│   │   ├── CatalogPage.ts                          # /catalogo y /categoria/*
+│   │   ├── ProductDetailPage.ts                    # /producto/:slug
+│   │   ├── CartPage.ts                             # /cart
+│   │   ├── CheckoutPage.ts                         # /checkout y /checkout/success
+│   │   ├── ProfilePage.ts                          # /profile/*
+│   │   ├── AdminProductsPage.ts                    # /admin/products y /admin/products/new
+│   │   ├── AdminOrdersPage.ts                      # /admin/orders
+│   │   ├── AdminUsersPage.ts                       # /admin/users y /admin/users/:id/edit
+│   │   └── index.ts
+│   └── specs/                                      # Especificaciones organizadas por Dominio y User Story
+│       ├── auth/
+│       │   ├── login.spec.ts
+│       │   ├── register.spec.ts
+│       │   └── logout.spec.ts
+│       ├── catalog/
+│       │   ├── catalog-search-filters.spec.ts
+│       │   ├── category-navigation.spec.ts
+│       │   ├── product-detail.spec.ts
+│       │   └── multicountry-cl.spec.ts
+│       ├── checkout/
+│       │   ├── cart-lifecycle.spec.ts
+│       │   ├── guest-protection.spec.ts
+│       │   ├── bank-transfer-checkout.spec.ts
+│       │   └── webpay-polling-recovery.spec.ts
+│       ├── profile/
+│       │   ├── profile-tabs.spec.ts
+│       │   ├── order-cancellation-receipt.spec.ts
+│       │   └── favorites-wishlist.spec.ts
+│       └── admin/
+│           ├── admin-products.spec.ts
+│           ├── admin-orders.spec.ts
+│           └── admin-users.spec.ts
 ├── src/
-│   ├── test/
-│   │   ├── setup.ts            # jest-dom + lifecycle MSW
-│   │   ├── utils/
-│   │   │   ├── render.tsx              # renderWithRouter()
-│   │   │   └── renderWithProviders.tsx # AuthProvider + MemoryRouter
-│   │   └── msw/
-│   │       ├── constants.ts    # API_BASE (= VITE_API_URL)
-│   │       ├── handlers.ts     # Rutas mockeadas
-│   │       ├── server.ts       # setupServer para Vitest
-│   │       └── fixtures/       # Datos JSON reutilizables
-│   │           └── auth-registry.ts  # Usuarios dinámicos registro → login
-│   └── **/*.test.{ts,tsx}      # Colocados junto al código bajo prueba
-├── cypress.config.ts
-└── vite.config.ts              # Bloque `test` de Vitest
+│   ├── features/
+│   │   └── <feature>/
+│   │       ├── api/*.test.ts                       # Tests de contrato HTTP + validación Zod
+│   │       ├── hooks/*.test.ts(x)                  # Tests de hooks TanStack Query / Zustand
+│   │       └── components/*/*.test.tsx             # Tests de componentes y *.a11y.test.tsx
+│   └── test/
+│       ├── setup.ts                                # Ciclo de vida MSW + limpieza de QueryClient y Stores
+│       ├── utils/
+│       │   ├── render.tsx                          # renderWithRouter()
+│       │   └── renderWithProviders.tsx             # QueryClientProvider + MemoryRouter + AuthProvider
+│       └── msw/
+│           ├── handlers.ts                         # Handlers HTTP para Vitest
+│           ├── server.ts                           # setupServer de msw/node
+│           └── fixtures/                           # Datos semilla y *-registry.ts compartidos con Playwright
+├── playwright.config.ts
+└── vite.config.ts
 ```
-
-**Convención de nombres:** `*.test.ts` / `*.test.tsx` (también válido `*.spec.*`).
 
 ---
 
-## Tests unitarios e integración (Vitest)
+## 4. Jerarquía Oficial de Locators Orientados al Usuario (RTL y Playwright)
 
-### Configuración
+Tanto en **React Testing Library** (`screen.*`) como en **Playwright** (`page.*`), los selectores deben consultar la interfaz **tal como la percibe un usuario humano o un lector de pantalla**, nunca por detalles internos de implementación (clases de CSS Modules o IDs arbitrarios).
 
-En `vite.config.ts`:
+### Orden de Prioridad Obligatorio
 
-- `environment: 'jsdom'`
-- `globals: true` → `describe`, `it`, `expect` sin import (tipos en `tsconfig.json`)
-- `setupFiles: ['./src/test/setup.ts']`
-- `env.VITE_API_URL` cargada desde `.env` vía `loadEnv` (debe coincidir con MSW)
+1. **`getByRole(role, { name })` — Prioridad #1 (Estándar de Oro)**
+   - Consulta el árbol de accesibilidad real del navegador (`button`, `heading`, `link`, `textbox`, `combobox`, `checkbox`, `tab`, `tablist`, `dialog`, `region`, `alert`).
+   - **Ejemplo**:
+     ```ts
+     // ✅ Correcto: certifica que el botón existe y tiene nombre accesible
+     await page.getByRole('button', { name: 'Proceder al pago' }).click();
+     await page.getByRole('combobox', { name: 'Filtrar por estado' }).selectOption('ENVIADA');
+     ```
+2. **`getByLabel('Texto del label')` — Prioridad #2 (Campos de Formulario y Secciones ARIA)**
+   - Estándar para `<input>`, `<textarea>`, `<select>` asociados a un `<label htmlFor="...">` y contenedores con `aria-label`.
+   - **Ejemplo**:
+     ```ts
+     // ✅ Correcto: valida que el input está correctamente vinculado a su <label>
+     await page.getByLabel('Correo electrónico').fill('cliente@example.com');
+     await page.getByLabel('Contraseña', { exact: true }).fill('Password1!');
+     ```
+3. **`getByPlaceholder('Texto')` — Prioridad #3**
+   - Solo para inputs auxiliares que no posean un `<label>` visible independiente (por ejemplo, el campo opcional de URL manual de imagen).
+4. **`getByText('Texto')` — Prioridad #4 (Contenido No Interactivo)**
+   - Para verificar párrafos, badges (`Agotado`), mensajes de estado o alertas.
+5. **`getByAltText` / `getByTitle` — Prioridad #5**
+   - Para imágenes (`<img alt="...">`) y elementos gráficos.
+6. **`getByTestId('id')` — Prioridad #6 (Válvula de Escape)**
+   - Solo cuando el elemento es un contenedor visual dinámico sin rol ni etiqueta semántica propia (ej. un canvas o skeleton).
+7. **`locator('css / xpath')` — Prohibido como Primera Opción**
+   - Evitar selectores acoplados al DOM interno como `locator('input[name="email"]')`, `locator('#user-rol')` o `locator('.btnPrimary')`.
 
-### Setup global (`src/test/setup.ts`)
+---
 
-1. Importa `@testing-library/jest-dom/vitest`
-2. Arranca MSW con `server.listen({ onUnhandledRequest: 'error' })` — cualquier `fetch` no mockeado **falla el test**
-3. Tras cada test: `cleanup()`, `server.resetHandlers()`, `localStorage.clear()`
+## 5. Pruebas Unitarias e Integración con Vitest 4 + React Testing Library
 
-### Utilidad de render
+### Principios Clave
+1. **Preferir `userEvent` sobre `fireEvent`**:
+   - `@testing-library/user-event` simula la secuencia real de eventos del navegador (`pointerDown`, `mouseDown`, `focus`, `keyDown`, `input`, `click`), mientras que `fireEvent` solo despacha un evento sintético aislado.
+2. **Aserciones Asíncronas (`findBy*` y `waitFor`)**:
+   - Cuando un componente o hook ejecuta una query de **TanStack Query** (`useQuery`) o una mutación (`useMutation`), espera el cambio de estado en el DOM con `await screen.findByText(...)` o `await waitFor(() => expect(...))`.
+3. **Regla para `vi.mock` en Módulos ESM**:
+   - Mockea siempre el módulo de dominio o store que el componente importa realmente (`@/stores`, `@/features/catalog`, `@/features/favorites`, `@/app/providers`), o mejor aún, **evita mockear hooks cuando puedes dejar que TanStack Query y Zustand hablen con MSW** o inicializar el estado con `useFavoritesStore.setState(...)`.
 
-`renderWithRouter()` envuelve el componente en `MemoryRouter` para tests que usan React Router:
+---
+
+## 6. Aislamiento de TanStack Query 5 y Zustand 5 en Tests
+
+Uno de los riesgos más comunes al usar gestores de caché y estado fuera del árbol de React es la **fuga de estado entre tests** (*test pollution*).
+
+En [src/test/setup.ts](../../src/test/setup.ts), el hook `afterEach` garantiza aislamiento total limpiando automáticamente:
+1. **DOM de React Testing Library**: `cleanup()`
+2. **Handlers y Registros de MSW**: `server.resetHandlers()` + `resetDynamic*()`
+3. **Tokens de Autenticación en RAM**: `clearAuthTokens()` (`auth-token-store.ts`)
+4. **Caché de TanStack Query**: `resetQueryClientCache()` (`queryClient.clear()`)
+5. **Stores de Zustand**: `resetToastStore()`, `resetFavoritesStore()`, `resetCartUiStore()`
+6. **Web Storage del Navegador**: `localStorage.clear()` y `sessionStorage.clear()`
+
+> **Buena práctica en tests de sesión Admin/Cliente**:
+> Dado que la aplicación almacena el Access Token JWT en memoria RAM (`auth-token-store.ts`), en los tests unitarios de hooks autenticados inicializa la sesión con `setAccessToken(mockAdminAuthTokenResponse.token)` en lugar de escribir tokens en `localStorage`.
+
+---
+
+## 7. Pruebas de Accesibilidad Automatizadas con `vitest-axe` (`*.a11y.test.tsx`)
+
+Contamos con más de 30 suites `*.a11y.test.tsx` que auditan el árbol DOM renderizado contra las reglas **WCAG 2.1 AA** mediante `axe-core`.
+
+### Qué debe probar todo archivo `*.a11y.test.tsx`
+No basta con auditar el componente en reposo; se deben cubrir sus **estados interactivos**:
+1. **Estado principal con datos cargados** (tablas, grillas de productos, formularios).
+2. **Modales y Drawers abiertos** (`role="dialog"`, `aria-modal="true"`, `aria-labelledby`), verificando que los botones de cierre e íconos tengan `aria-label` descriptivo.
+3. **Estados vacíos y mensajes de error** (`role="alert"`, `FieldError`).
 
 ```tsx
-import { render, screen } from '@testing-library/react';
-import { renderWithRouter } from '@/test/utils/render';
-import { MyComponent } from './MyComponent';
+import { axe } from 'vitest-axe';
+import { renderWithProviders } from '@/test/utils/renderWithProviders';
 
-it('navega al hacer clic', () => {
-    renderWithRouter(<MyComponent />, { routerProps: { initialEntries: ['/catalogo'] } });
-    // …
+it('cumple con WCAG 2.1 AA con el modal de creación abierto', async () => {
+    const { container } = renderWithProviders(<AdminSynonymsView />);
+    // Abrir modal...
+    const results = await axe(container);
+    expect(results).toHaveNoViolations();
 });
 ```
 
-Para tests que necesiten providers (`AuthProvider`, etc.), usar `renderWithProviders()` desde `@/test/utils/renderWithProviders` o ampliar según el caso.
+Ver guía complementaria en [testing-accesibilidad-axe.md](./testing-accesibilidad-axe.md).
 
 ---
 
-## Mock de API con MSW
+## 8. Simulación de API con MSW 2 y Registros Dinámicos (`*-registry.ts`)
 
-### Base URL
+En lugar de devolver JSON estáticos que impiden probar flujos de escritura (como crear un producto y ver que aparece en la tabla, o registrarse y luego iniciar sesión), **`src/test/msw/fixtures/*-registry.ts`** mantiene un estado en memoria que se reinicia en cada test:
 
-`src/test/msw/constants.ts` resuelve `API_BASE` desde `import.meta.env.VITE_API_URL` (misma variable que `src/shared/config/env.ts`).
+| Registro Dinámico | Dominio Simulado |
+|---|---|
+| `auth-registry.ts` | Registro de nuevos usuarios, validación de email duplicado (`409`) y login inmediato. |
+| `products-registry.ts` | Catálogo público, facetas, paginación admin y CRUD de productos e imágenes. |
+| `orders-registry.ts` | Creación de órdenes, cambio de estado admin, cancelación y subida de comprobante PDF. |
+| `cart-registry.ts` | Ítems del carrito, cálculo de subtotales y metadatos de expiración deslizante. |
+| `favorites-registry.ts` | Lista e IDs de favoritos del usuario (`GET/POST/DELETE /api/favoritos`). |
+| `banners-registry.ts` | Carrusel Hero público y CRUD + reordenamiento administrativo de banners. |
+| `branches-registry.ts` | Sucursales de retiro en tienda (activas para checkout y todas para admin). |
+| `synonyms-registry.ts` | Grupos de sinónimos y expansión de búsqueda multicampo. |
+| `users-registry.ts` | Listado de usuarios y actualización de rol/estado en `/admin/users`. |
+| `address-registry.ts` | CRUD de direcciones de entrega y selección de dirección principal. |
 
-> Si cambias `VITE_API_URL` en `.env`, Vitest y MSW la leen automáticamente. Los handlers deben usar `${API_BASE}/api/...`.
+**Unificación Vitest + Playwright**:
+- En **Vitest**, `src/test/msw/handlers.ts` conecta estos registros con `msw/node`.
+- En **Playwright**, `e2e/fixtures/api-mock.ts` (`ApiMockController`) conecta exactamente los **mismos registros** con `page.route('**/api/**', ...)`, garantizando una única fuente de verdad para los datos de prueba.
 
-### Handlers (`handlers.ts`)
+---
 
-Rutas mockeadas actualmente:
+## 9. Arquitectura E2E con Playwright 1.65 (POM + Fixtures + User Stories)
 
-| Método | Ruta | Respuesta |
-|--------|------|-----------|
-| GET | `/api/categorias` | Árbol de categorías de prueba |
-| GET | `/api/productos` | Página Spring con 2 productos |
-| GET | `/api/productos/slug/:slug` | Producto o 404 |
-| GET | `/api/usuarios/perfil` | Perfil de usuario de prueba |
-| GET | `/api/direcciones` | `[]` |
-| GET | `/api/ordenes` | Página vacía |
-| GET | `/api/carrito` | Carrito vacío |
-| GET | `/api/productos/admin` | Productos por estado (admin) |
-| POST/PATCH/DELETE | `/api/productos*` | CRUD admin de productos |
-| GET/PATCH | `/api/ordenes/admin*` | Listado y estado de pedidos (admin) |
-| GET/PATCH | `/api/auth/usuarios*` | Usuarios, rol y estado (admin) |
-| POST | `/api/auth/register` | Usuario nuevo o 409 si email ya existe |
-| POST | `/api/auth/login` | Token si credenciales válidas; 401 si no |
-| POST | `/api/pagos/webpay/iniciar` | Inicia WebPay: ordenId + URL de Transbank, o error si la orden no es `PENDIENTE` |
-| POST | `/api/pagos/webpay/confirmar` | Confirma con `token_ws`; respuesta con estado de la orden |
-| GET | `/api/pagos/webpay/confirmar` | Retorno de Transbank: `TBK_TOKEN` → abortado, `TBK_ID_SESION` → timeout |
-| GET | `/api/pagos/webpay/estado/:ordenId` | Estado de la transacción WebPay (`INICIADA`/`APROBADA`/`RECHAZADA`/`ABORTADA`/`TIMEOUT`), usado por el polling |
+### 9.1. Page Object Model (POM) Granular por Vista (`e2e/pages/`)
+Cada ruta o vista principal de la aplicación tiene su propio Page Object independiente siguiendo el **Principio de Responsabilidad Única (SRP)**:
+- `/login` $\rightarrow$ `LoginPage.ts`
+- `/register` $\rightarrow$ `RegisterPage.ts`
+- `/catalogo` y `/categoria/*` $\rightarrow$ `CatalogPage.ts`
+- `/producto/:slug` $\rightarrow$ `ProductDetailPage.ts`
+- `/cart` $\rightarrow$ `CartPage.ts`
+- `/checkout` $\rightarrow$ `CheckoutPage.ts`
+- `/profile/*` $\rightarrow$ `ProfilePage.ts`
+- `/admin/products` $\rightarrow$ `AdminProductsPage.ts`
+- `/admin/orders` $\rightarrow$ `AdminOrdersPage.ts`
+- `/admin/users` $\rightarrow$ `AdminUsersPage.ts`
 
-### Credenciales de prueba (`fixtures/auth.ts`)
+**Reglas de diseño de un Page Object en JEPLabs:**
+1. **Encapsular locators semánticos**: Los archivos `*.spec.ts` no deben construir selectores complejos; llaman a métodos expresivos del Page Object (`await loginPage.loginAsCustomer()`, `await adminOrdersPage.changeOrderStatus(id, 'CONFIRMADA')`).
+2. **Prohibido `{ force: true }`**: Playwright cuenta con *Auto-Waiting* y verificaciones nativas de *Actionability* (visibilidad, estabilidad de animación, recepción de eventos). Forzar un clic oculta bugs reales de UI (como un modal o header tapando un botón).
 
-| Email | Password | Rol |
-|-------|----------|-----|
-| `test@example.com` | `Password1!` | `ROLE_CUSTOMER` |
-| `admin@example.com` | `Password1!` | `ROLE_ADMIN` |
-
-### Override puntual en un test
+### 9.2. Inyección de Dependencias con Custom Fixtures (`e2e/fixtures/test.ts`)
+Los tests no importan `test` desde `@playwright/test` ni instancian `new LoginPage(page)` manualmente. Importan `test` y `expect` desde `e2e/fixtures/test.ts`:
 
 ```ts
-import { http, HttpResponse } from 'msw';
-import { server } from '@/test/msw/server';
-import { API_BASE } from '@/test/msw/constants';
+import { test, expect } from '../../fixtures/test';
 
-it('devuelve 500', async () => {
-    server.use(
-        http.get(`${API_BASE}/api/productos`, () =>
-            HttpResponse.json({ error: 'Fallo' }, { status: 500 })
-        )
-    );
-    // …
+test('inicia sesión como cliente y redirige a Mi cuenta (/profile)', async ({
+    loginPage,
+    profilePage,
+}) => {
+    await loginPage.loginAsCustomer();
+    await expect(profilePage.heading).toBeVisible();
 });
 ```
+La fixture `apiMock` está configurada con `{ auto: true }`, por lo que reinicia todos los registros dinámicos y monta las rutas simuladas antes de cada test sin código repetitivo (`beforeEach`).
+
+### 9.3. Organización por Dominio e Historia de Usuario (`e2e/specs/`)
+Los tests E2E se agrupan en subcarpetas por dominio (`auth/`, `catalog/`, `checkout/`, `profile/`, `admin/`) y cada archivo representa una **Historia de Usuario (User Story)** cohesiva. Esto permite:
+1. **Paralelización máxima**: Playwright distribuye cada archivo `.spec.ts` entre múltiples *workers* concurrentes.
+2. **Diagnóstico inmediato en CI**: Si falla `e2e/specs/auth/register.spec.ts`, el equipo sabe instantáneamente qué flujo de negocio se vio afectado.
+
+### 9.4. Certificación Multipaís en Playwright (`e2e-gt` y `e2e-cl`)
+`playwright.config.ts` define dos proyectos de ejecución:
+- **`e2e-gt` (Guatemala)**: Ejecuta los flujos principales con moneda `GTQ` (`Q`), 2 decimales e IVA `12%`.
+- **`e2e-cl` (Chile)**: Ejecuta `e2e/specs/catalog/multicountry-cl.spec.ts` inyectando la configuración de Chile (`CLP`, símbolo `$`, **0 decimales estrictos**, IVA `19%`) a través de `apiMock.setCountryConfig('CL')`, certificando en navegador real la invariante multimoneda del repositorio.
 
 ---
 
-## Tests E2E (Cypress)
+## 10. Cobertura de Código (`vite.config.ts`) y Criterios de Calidad
 
-### Configuración (`cypress.config.ts`)
-
-- `baseUrl: http://localhost:5173`
-- `specPattern: cypress/e2e/**/*.cy.ts`
-- `allowCypressEnv: false` — no usamos `Cypress.env()`; evita exponer config al código del browser
-- `video: false` (screenshots solo en fallos)
-
-### Comandos custom (`cypress/support/commands.ts`)
-
-| Comando | Intercepta | Alias |
-|---------|------------|-------|
-| `cy.stubShopApi()` | categorías, productos, producto por slug | `@getCategories`, `@getProducts`, … |
-| `cy.stubAuthApi()` | POST login y registro | `@login`, `@register` |
-| `cy.stubAuthenticatedApi()` | perfil, direcciones, órdenes, carrito | `@getProfile`, … |
-| `cy.stubAdminApi()` | productos admin, usuarios, órdenes admin | `@getAdminProducts`, `@getAdminOrders`, `@getAdminUsers`, … |
-| `cy.fillLoginForm(email, password)` | Rellena formulario en `/login` | — |
-| `cy.submitLoginForm()` | Envía formulario de login | — |
-| `cy.fillRegisterForm(data)` | Rellena formulario en `/register` | — |
-| `cy.submitRegisterForm()` | Envía formulario de registro | — |
-| `cy.loginAsCustomer()` | Visita login y autentica como cliente | `@login` |
-| `cy.loginAsAdmin()` | Visita login y autentica como admin | `@login` |
-| `cy.registerCustomer(data)` | Registro completo en `/register` | `@register` |
-
-Los usuarios creados en registro E2E quedan en **`auth-registry`** (memoria) y pueden hacer login inmediatamente después, igual que en Vitest/MSW.
-
-Ejemplo típico en un spec de ruta autenticada:
+La configuración de cobertura en `vite.config.ts` abarca toda la arquitectura **Bulletproof React**:
 
 ```ts
-beforeEach(() => {
-    cy.clearLocalStorage();
-    cy.stubShopApi();
-    cy.stubAuthApi();
-    cy.stubAuthenticatedApi();
-});
+include: [
+    'src/app/**/*.{ts,tsx}',
+    'src/components/**/*.{ts,tsx}',
+    'src/features/**/*.{ts,tsx}',
+    'src/hooks/**/*.{ts,tsx}',
+    'src/lib/**/*.{ts,tsx}',
+    'src/stores/**/*.{ts,tsx}',
+    'src/utils/**/*.{ts,tsx}',
+],
 ```
 
-### Notas de selectores (login)
+### Checklist Obligatorio antes de cada Pull Request / Entrega
 
-La página `/login` comparte viewport con el **navbar sticky** (buscador encima). Los specs de login:
+```bash
+# 1. Verificación estricta de tipos (0 errores)
+pnpm --dir frontend exec tsc --noEmit
 
-- Scopean el formulario con `cy.contains('h1', 'Iniciar sesión').parent().within(...)`
-- Usan `{ force: true }` en `type`/`click` cuando el layout tapa el input
+# 2. Suite completa de Vitest (Unitarios, Integración y Accesibilidad axe-core)
+pnpm --dir frontend test
 
-Esto evita falsos negativos por superposición de capas, no indica un bug de la app.
+# 3. Suite End-to-End con Playwright (Guatemala GTQ + Chile CLP)
+pnpm --dir frontend run test:e2e
 
----
-
-## Fixtures compartidos
-
-| Archivo | Contenido |
-|---------|-----------|
-| `fixtures/products.ts` | `mockProduct`, `mockSoldOutProduct`, `mockProductsPage()` |
-| `fixtures/auth.ts` | Tokens JWT fake, perfil, credenciales |
-| `fixtures/categories.ts` | Árbol mínimo de categorías |
-| `fixtures/cart.ts` | `mockEmptyCart` |
-| `fixtures/orders.ts` | `mockOrdersPage()`, `mockCreatedOrder()` |
-| `fixtures/products-registry.ts` | Catálogo stateful + CRUD admin |
-| `fixtures/users-registry.ts` | Usuarios admin stateful |
-| `fixtures/favorites-registry.ts` | Favoritos stateful (`/api/favoritos` GET/POST/DELETE) |
-
-Importar desde `@/test/msw/fixtures/...` en Vitest o con ruta relativa desde `cypress/support/`.
-
----
-
-## Tests incluidos
-
-### Vitest (348 tests · 70 archivos)
-
-| Archivo | Tipo | Qué verifica |
-|---------|------|--------------|
-| `features/profile/lib/profileRoutes.test.ts` | Unit | Rutas y tabs del perfil |
-| `shared/ui/SoldOutBadge/SoldOutBadge.test.tsx` | Componente | Badge "Agotado" |
-| `entities/user/api/authApi.test.ts` | API + MSW | Login, registro, email duplicado, registro → login |
-| `entities/user/api/profileApi.test.ts` | API + MSW | get/update perfil, cambio contraseña |
-| `features/auth/model/useAuthLogic.test.ts` | Hook + MSW | Login, registro, registro → login, logout |
-| `app/router/PrivateRoute.test.tsx` | Componente + providers | Redirección por rol y sesión |
-| `features/catalog/lib/filter-facets.test.ts` | Unit | Facetas, filtros por precio/marca/búsqueda |
-| `features/catalog/lib/catalog-query-params.test.ts` | Unit | Parse/build de URL (`?search=`, filtros, sort) |
-| `features/catalog/lib/sort-catalog-products.test.ts` | Unit | Orden por precio y nombre |
-| `features/catalog/lib/category-path.test.ts` | Unit | Resolución de paths de categoría |
-| `entities/product/api/productApi.test.ts` | API + MSW | `getAll`, `getBySlug`, `getByCategory`, 404 |
-| `shared/ui/Card/ProductCard.test.tsx` | Componente | Stock agotado, agregar al carrito |
-| `widgets/product-detail/ProductInfo/ProductInfo.test.tsx` | Componente | SKU, stock disponible / sin stock |
-| `entities/cart/api/cartApi.test.ts` | API + MSW | add, update qty, remove, clear |
-| `entities/cart/model/useCartLogic.test.tsx` | Hook + MSW | Total, logout, errores API |
-| `entities/shipping/api/shippingApi.test.ts` | API + MSW | Opciones de envío, envío gratis |
-| `features/checkout/lib/bank-transfer-accounts.test.ts` | Unit | Cuentas demo bancarias |
-| `features/checkout/lib/transfer-order-storage.test.ts` | Unit | Marca transferencia, comprobante local |
-| `features/checkout/model/useCheckoutLogic.test.tsx` | Hook + MSW | Pasos, dirección, pago, crear orden |
-| `entities/address/api/addressApi.test.ts` | API + MSW | CRUD direcciones, marcar principal |
-| `entities/order/model/useOrdenesLogic.test.tsx` | Hook + MSW | Lista, detalle cache, cancelar |
-| `features/favorites/model/useFavoritesLogic.test.tsx` | Hook + MSW | Toggle (agregar/quitar), remove, auth obligatorio |
-| `entities/product/api/productApi.admin.test.ts` | API + MSW | CRUD admin, imágenes, estado |
-| `entities/user/api/authApi.admin.test.ts` | API + MSW | listUsuarios, rol, activar/desactivar |
-| `features/admin/model/useAdminOrdersLogic.test.tsx` | Hook + MSW | Lista admin, filtro, cambio estado |
-
-#### Cobertura de checkout y pasarelas (Fase C + WebPay)
-
-| Archivo | Tipo | Qué verifica |
-|---------|------|--------------|
-| `features/checkout/lib/payment-methods.test.ts` | Unit | Métodos de pago activos por país, WebPay solo CL |
-| `features/checkout/lib/transfer-order-storage.test.ts` | Unit | Marcado de transferencia, comprobante local |
-| `features/checkout/model/useCheckoutLogic.test.tsx` | Hook + MSW | Pasos, dirección, envío, pago, crear orden, WebPay; en `APROBADA` limpia el pedido pendiente y navega a success |
-| `features/checkout/model/useCheckoutLogic.polling.test.tsx` | Hook + fake timers | Polling de `estado` con backoff (`2s→5s→15s→30s`) y pausa/reanudación por visibilidad de pestaña |
-| `features/checkout/model/useCheckoutLogic.resume.test.tsx` | Hook + MSW | Caso 5: al volver a `/checkout` reanuda el polling desde `sessionStorage`; completa la orden si quedó `CONFIRMADA`/`APROBADA` y no hace nada si sigue `INICIADA` |
-| `features/checkout/model/useCheckoutSuccessRecommendations.test.tsx` | Hook + MSW | Recomendaciones post-compra |
-| `features/checkout/ui/CheckoutContent.test.tsx` | C | Orquestación de pasos del checkout |
-| `features/checkout/ui/CheckoutLineItems.test.tsx` | C | Ítems, SKU, imágenes, cantidades |
-| `features/checkout/ui/CheckoutReturn/*.test.tsx` | C | Retorno WebPay ok/cancel/error |
-| `features/checkout/ui/OrderSummary/OrderSummary.test.tsx` | C | Resumen de productos, totales |
-| `features/checkout/ui/OrderBankTransferSection/*.test.tsx` | C | Comprobante, 5 MB, error, subida |
-| `features/checkout/ui/PaymentStep/PaymentStep.test.tsx` | C | Métodos de pago, notas por método |
-| `features/checkout/ui/PickupBranchSelector/*.test.tsx` | C | Selección de sucursal de retiro |
-| `features/checkout/ui/ReviewAndShippingStep/*.test.tsx` | C | Dirección, envío, servicios, horario |
-| `features/checkout/ui/ShippingServiceSelector/*.test.tsx` | C | Servicios de envío, gratis |
-| `features/checkout/ui/SimulatedStripeForm/*.test.tsx` | C | Formato de tarjeta, expiración, CVC |
-| `features/checkout/ui/SimulatedQPayProForm/*.test.tsx` | C | Formulario simulado QPayPro |
-| `features/checkout/ui/SimulatedWebpayForm/*.test.tsx` | C | Formulario simulado WebPay (demo) |
-| `features/checkout/ui/BankTransferAccounts/*.test.tsx` | C | Cuentas bancarias por país |
-| `features/checkout/api/paymentApi.test.ts` | I | Tope de pago, iniciar WebPay, confirmar |
-| `features/checkout/api/paymentGatewayApi.test.ts` | I + MSW | `iniciarWebpay`, `confirmarWebpay`, notificar abortada/timeout, `consultarEstadoWebpay` (estado, 404, error Zod) |
-| `entities/order/api/ordersApi.test.ts` | I + MSW | Crear orden, detalle, comprobante |
-| `entities/shipping/model/*.test.ts` | Unit | Mappers de envío, entrega a domicilio/retiro |
-| `pages/checkout/ui/CheckoutPage.test.tsx` | C | Página de checkout |
-| `pages/checkout-success/ui/CheckoutSuccessPage.test.tsx` | C | Confirmación + recomendaciones |
-| `widgets/checkout/CheckoutSuccessView.test.tsx` | C | Vista de éxito, total, volver a tienda |
-| `shared/api/api-error.test.ts` | Unit | Errores HTTP tipados |
-| `shared/lib/format.test.ts` | Unit | Moneda, fechas, teléfono |
-| `shared/lib/api-url.test.ts` | Unit | Construcción de URLs de API |
-
-### Cypress (29 tests)
-
-| Spec | Casos |
-|------|-------|
-| `cypress/e2e/auth.cy.ts` | Registro, registro → login, login cliente/admin, ruta protegida, logout |
-| `cypress/e2e/catalog.cy.ts` | Listado, búsqueda `?search=`, orden `?sort=`, filtro `?precioMax=` |
-| `cypress/e2e/category.cy.ts` | Subcategoría Audio con productos filtrados |
-| `cypress/e2e/product.cy.ts` | Detalle desde catálogo; producto agotado sin añadir |
-| `cypress/e2e/cart.cy.ts` | Agregar, cambiar cantidad, eliminar ítem |
-| `cypress/e2e/checkout.cy.ts` | Checkout con transferencia bancaria → success |
-| `cypress/e2e/checkout-guest.cy.ts` | Redirige a login al agregar o visitar `/cart` |
-| `cypress/e2e/checkout-webpay-polling.cy.ts` | Caso 5: reanuda el polling desde `sessionStorage` al volver al checkout y completa la orden aprobada |
-| `cypress/e2e/profile.cy.ts` | Tabs datos, direcciones, pedidos, favoritos |
-| `cypress/e2e/profile-orders.cy.ts` | Detalle, cancelar pedido, comprobante transferencia |
-| `cypress/e2e/favorites.cy.ts` | Corazón en producto → tab favoritos → quitar |
-| `cypress/e2e/admin-products.cy.ts` | Login admin → listar → crear producto |
-| `cypress/e2e/admin-orders.cy.ts` | Ver pedidos → filtrar → cambiar estado |
-| `cypress/e2e/admin-users.cy.ts` | Listar usuarios → editar rol |
-
-### Tests E2E corregidos (antes stale)
-
-Los siguientes specs fallaban **de forma preexistente** (no los causó la implementación de WebPay/polling;
-verificados contra el código previo con `git stash`). Todos quedaron **corregidos** y pasan contra el
-código actual de la app. Referencia rápida de cada causa raíz y su solución:
-
-| Spec | Causa raíz | Corrección aplicada |
-|------|------------|---------------------|
-| `auth.cy.ts` "como admin redirige al panel de administración" | `AdminDashboardView.tsx` no renderizaba ningún `<h1>`; `cy.contains('h1','Admin')` nunca acertaba | Añadido `<h1>Panel de administración</h1>` a la vista y aserción `cy.contains('h1', /admin/i)` |
-| `admin-products.cy.ts` "lista productos y crea uno nuevo" | `ProductForm.validateForm` exige **`descripcion`** y el test nunca la llenaba → submit bloqueado → `@createProduct` nunca se disparaba | Añadida `descripcion` al form (input de texto) y aserción robusta `cy.get('body').should('contain.text', ...)` |
-| `checkout.cy.ts` "completa pedido con transferencia bancaria" | Auto-selección de envío comentada (`useCheckoutLogic.ts:177-199`) + el `GET /api/banco` de `OrderConfirmationSummary` **no estaba stubeado** → backend real 401 → `invalidateClientSession` → redirect a `/login` antes del success | Test selecciona manualmente "Envío estándar" y "Transferencia bancaria" (nada se autoselecciona); nuevo stub `@getBankAccounts` (misma forma que el fixture MSW, incluido el typo `ordenViualizacion`) |
-| `profile-orders.cy.ts` "sube comprobante en pedido por transferencia" | El upload `POST /api/ordenes/:id/comprobante` **no estaba interceptado** → iba al backend real (caído) → error. Además sembraba la clave vieja `ecommerce:ordenes-transferencia`, que el componente ya no usa | Nuevo `updateDynamicOrderComprobante()` en `orders-registry`, intercept `POST **/api/ordenes/*/comprobante` (`@uploadComprobante`) en `stubAuthenticatedApi` + handler MSW equivalente; eliminado el seeding de localStorage |
-| `checkout-guest.cy.ts` "redirige a login al visitar el carrito sin sesión" | **Flaky** (carrera de timing entre cargar `/cart` y el redirect a `/login`) | Blindado con el patrón de re-query: `cy.get('body').should('contain.text', 'Iniciar sesión')` + `cy.location('pathname').should('eq', '/login')` |
-
-> **Contexto:** estos fallos no estaban relacionados con el polling/reanudación de WebPay del Caso 5
-> (ese flujo siempre pasó, ver `checkout-webpay-polling.cy.ts`). El último re-run completo de la suite
-> E2E tras las correcciones da **29/29**.
-
----
-
-## Evaluación de buenas prácticas
-
-Los tests actuales **sí siguen buenas prácticas en lo esencial** y son **efectivos como base**: cubren capas distintas (helper puro, componente, API, hook, E2E), fallan ante regresiones reales y no dependen del backend en ejecución local.
-
-### Lo que está bien hecho
-
-| Práctica | Dónde se aplica | Por qué importa |
-|----------|-----------------|-----------------|
-| **Pirámide de tests** | Vitest (rápidos) + Cypress (flujos críticos) | Feedback rápido en CI y confianza en journeys reales |
-| **Tests colocalizados** | `*.test.ts(x)` junto al código | Fácil de encontrar y mantener al cambiar un módulo |
-| **MSW estricto** | `onUnhandledRequest: 'error'` en `setup.ts` | Obliga a mockear toda llamada HTTP; evita tests que “pasan por suerte” |
-| **Fixtures compartidos** | `src/test/msw/fixtures/` + Cypress commands | Mismos datos en unit y E2E; un solo lugar para actualizar |
-| **Probar comportamiento, no implementación** | E2E: URLs, títulos, mensajes de error; unit: contratos de API | Un refactor interno no rompe tests si la UX sigue igual |
-| **Queries orientadas al usuario** | Cypress: `contains('h1', …)`, `button`, `input[name=…]` | Alineado con [Testing Library](https://testing-library.com/docs/quirks/about/#guiding-principles) y Cypress best practices |
-| **Comandos reutilizables** | `cy.loginAsCustomer()`, `cy.stubShopApi()`, … | Menos duplicación; specs legibles |
-| **Aislamiento entre tests** | `localStorage.clear()`, `server.resetHandlers()`, `cleanup()` | Sin estado residual entre casos |
-| **Tests de helpers puros** | `profileRoutes.test.ts` | Máximo valor/esfuerzo; muy estables |
-| **Tests en el borde HTTP** | `authApi.test.ts` + MSW | Valida parseo Zod, status codes y mensajes de error |
-
-### Limitaciones actuales (aceptables por ahora, mejorables)
-
-| Aspecto | Situación | Recomendación |
-|---------|-----------|---------------|
-| **`{ force: true }` en Cypress** | Necesario por navbar sticky / `body { position: fixed }` | Aceptable documentado; a medio plazo considerar `data-testid` solo en formularios de auth o ajustar z-index en CSS de test |
-| **Clase CSS en SoldOutBadge** | Se asserta `placementStart` en className | Preferible `data-placement` o comprobar posición visual solo en E2E |
-| **Sin `renderWithProviders`** | *(Resuelto en Fase 0)* | Usar `@/test/utils/renderWithProviders` para rutas con `AuthProvider` |
-| **Sin `getByRole` en RTL** | SoldOutBadge usa `getByText`; PrivateRoute usa roles | Ir extendiendo roles en componentes nuevos |
-| **E2E no encadenaban registro → login** | *(Resuelto en Fase 0)* | `auth-registry` + spec dedicado |
-| **Cobertura en CI** | *(Resuelto en Fase 7)* | Umbrales fijados en `vite.config.ts` (ver [Cobertura y umbrales](#cobertura-y-umbrales)); el resto de `src/**` (admin, cart, layout, home, catalog) queda como roadmap en [Fase 8](#fase-8--resto-de-src-roadmap) |
-| **Vitest en Windows** | A veces timeout con pool `forks` | Si falla intermitente: `pnpm exec vitest run --pool=threads` |
-| **Handlers duplicados** | MSW (Node) y `cy.intercept` (browser) | Trade-off razonable; mantener fixtures como única fuente de verdad |
-
-### Veredicto
-
-| Pregunta | Respuesta |
-|----------|-----------|
-| ¿Buenas prácticas? | **Sí**, en arquitectura y enfoque general |
-| ¿Efectivos? | **Sí** para auth, catálogo, checkout, perfil, **admin** y **pasarelas WebPay**; pendiente Fase 5–6 y resto de UI |
-| ¿Production-grade al 100 %? | **Todavía no** — falta volumen en el resto de `src` y algún refinamiento (providers, selectores, CI) |
-
-No hay anti-patrones graves (no se testean detalles privados de React, no hay sleeps arbitrarios, no hay dependencia del backend real). Lo pendiente es **ampliar cobertura** siguiendo el mismo estilo.
-
----
-
-## Plan propuesto de cobertura
-
-Roadmap sugerido por **prioridad de negocio** y **retorno de inversión**. Marca `[x]` lo ya hecho.
-
-**Leyenda de capas**
-
-- **U** = Vitest unitario (helpers, mappers, schemas)
-- **I** = Vitest integración (API + MSW, hooks con `renderHook`)
-- **C** = RTL componente (UI aislada o con providers)
-- **E** = Cypress E2E (flujo en navegador)
-
-### Fase 0 — Infraestructura ✅ cerrada
-
-- [x] Vitest + RTL + MSW + Cypress configurados
-- [x] Fixtures y commands compartidos (+ `auth-registry` para registro → login)
-- [x] Auth: registro, login cliente/admin, logout (U/I + E)
-- [x] Auth: registro → login mismo usuario (U/I + E)
-- [x] Auth: ruta protegida sin sesión (E) y `PrivateRoute` (C)
-- [x] `renderWithProviders()` para tests con contexto
-- [x] Catálogo: listado básico (E)
-- [x] Helpers de perfil: rutas (U)
-- [x] Componente SoldOutBadge (C)
-- [x] Vitest estable en Windows (`--pool=threads`)
-
-### Fase 1 — Catálogo y producto ✅ cerrada
-
-Objetivo: búsqueda, filtros y detalle de producto sin regresiones.
-
-- [x] Helpers de catálogo: `filter-facets`, `catalog-query-params`, `sort-catalog-products`, `category-path` (U)
-- [x] `productApi`: `getAll`, `getBySlug`, `getByCategory`, 404 (I)
-- [x] `ProductCard` y `ProductInfo` (C)
-- [x] Fixtures ampliados: precios, marcas, categorías Audio (MSW + Cypress)
-- [x] E2E: `catalog.cy.ts` (búsqueda, orden, precio máx.)
-- [x] E2E: `product.cy.ts` (detalle, agotado)
-- [x] E2E: `category.cy.ts` (subcategoría Audio)
-- [x] `renderWithShopProviders()` para componentes con router + providers
-
-| Área | Tests sugeridos | Capas |
-|------|-----------------|-------|
-| `features/catalog/lib/filter-facets.ts` | `applyProductFilters`, `extractFilterFacets`, defaults | U |
-| `features/catalog/lib/catalog-query-params.ts` | Parse/build de URL (`?search=`, filtros, sort) | U |
-| `features/catalog/lib/sort-catalog-products.ts` | Orden por precio, nombre | U |
-| `features/catalog/lib/category-path.ts` | Construcción de paths de categoría | U |
-| `entities/product/api/productApi.ts` | `getAll`, `getBySlug`, errores 404 | I |
-| `shared/ui/Card/ProductCard.tsx` | Botón deshabilitado si `stock <= 0`, badge agotado | C |
-| `widgets/product-detail/ProductInfo/ProductInfo.tsx` | Stock disponible / sin stock, pills SKU | C |
-| **E2E** `product.cy.ts` | Ver detalle desde catálogo; producto agotado no permite agregar | E |
-| **E2E** `catalog.cy.ts` (ampliar) | Filtro por URL; búsqueda `?search=`; ordenación | E |
-| **E2E** `category.cy.ts` | Navegar categoría → productos filtrados | E |
-
-**Fixtures MSW/Cypress:** productos con distintas categorías, precios y estados (`mockCatalogProducts`, `mockProductAlpha`, `mockProductBeta`).
-
-### Fase 2 — Carrito y checkout ✅ cerrada
-
-Objetivo: flujo de compra completo (core del ecommerce).
-
-- [x] `cartApi`: add, update qty, remove, clear (I)
-- [x] `useCartLogic`: total, vaciar al logout, errores API (I)
-- [x] `shippingApi`: opciones de envío (I)
-- [x] `useCheckoutLogic`: pasos, dirección, envío, pago, crear orden (I)
-- [x] `bank-transfer-accounts`, `transfer-order-storage` (U)
-- [x] Fixtures: `cart-registry`, `addresses`, `shipping`, `mockCreatedOrder`
-- [x] MSW/Cypress: carrito stateful, envío, direcciones, `POST /api/ordenes`
-- [x] Comando Cypress `addProductToCart()`
-- [x] E2E: `cart.cy.ts`, `checkout.cy.ts`, `checkout-guest.cy.ts`
-
-| Área | Tests sugeridos | Capas |
-|------|-----------------|-------|
-| `entities/cart/api/cartApi.ts` | add, update qty, remove, clear | I |
-| `entities/cart/model/useCartLogic.ts` | Suma total, vaciar al logout, errores API | I |
-| `entities/shipping/api/shippingApi.ts` | Opciones de envío | I |
-| `features/checkout/model/useCheckoutLogic.ts` | Validación de pasos, dirección, envío | I |
-| `features/checkout/lib/bank-transfer-accounts.ts` | Cuentas válidas por país/moneda | U |
-| `features/checkout/lib/transfer-order-storage.ts` | Persistencia de comprobante local | U |
-| **E2E** `cart.cy.ts` | Login → agregar producto → ver carrito → cambiar cantidad → quitar | E |
-| **E2E** `checkout.cy.ts` | Checkout con tarjeta simulada / transferencia → success | E |
-| **E2E** `checkout-guest.cy.ts` | Redirige a login si no autenticado al agregar | E |
-
-**Fixtures:** `cart-registry.ts`, `addresses.ts`, `shipping.ts`, `mockCreatedOrder()` en `orders.ts`.
-
-### Fase 3 — Perfil de cliente ✅ cerrada
-
-Objetivo: datos personales, direcciones, pedidos y favoritos sin regresiones.
-
-- [x] `profileApi`: get/update perfil, cambio contraseña (I)
-- [x] `addressApi`: CRUD direcciones, marcar principal (I)
-- [x] `useOrdenesLogic`: lista, detalle cache, cancelar (I)
-- [x] `useFavoritesLogic`: toggle, remove, auth; fuentes de verdad = backend `/api/favoritos` (I)
-- [x] `profileRoutes` *(ya cubierto)* (U)
-- [x] Fixtures: `profile-registry`, `address-registry`, `orders-registry` (pedidos de muestra)
-- [x] Favoritos migrados de `localStorage` a `/api/favoritos` (GET/POST/DELETE), con `favoritesApi` + `favorites-registry`
-- [x] E2E: `profile.cy.ts`, `profile-orders.cy.ts`, `favorites.cy.ts`
-
-| Área | Tests sugeridos | Capas |
-|------|-----------------|-------|
-| `entities/user/api/profileApi.ts` | get/update perfil, cambio contraseña | I |
-| `entities/address/api/addressApi.ts` | CRUD direcciones, marcar principal | I |
-| `entities/order/model/useOrdenesLogic.ts` | Lista, detalle desde cache, cancelar | I |
-| `features/favorites/model/useFavoritesLogic.ts` | Toggle, remove, auth; API `/api/favoritos` | I |
-| `features/profile/lib/profileRoutes.ts` | *(ya cubierto)* | U |
-| **E2E** `profile.cy.ts` | Tabs datos / direcciones / pedidos / favoritos | E |
-| **E2E** `profile-orders.cy.ts` | Lista → detalle de pedido; transferencia + comprobante si aplica | E |
-| **E2E** `favorites.cy.ts` | Corazón en producto → tab favoritos → quitar | E |
-
-**Fixtures:** `profile-registry.ts`, `address-registry.ts`, `orders-registry.ts` (pedidos #501–503 con estados variados), `favorites-registry.ts` (`/api/favoritos`).
-
-### Fase 4 — Admin ✅ cerrada
-
-Objetivo: panel admin sin regresiones en productos, pedidos y usuarios.
-
-- [x] `productApi` admin: CRUD, imágenes, estado (I)
-- [x] `authApi` admin: listUsuarios, rol, activar/desactivar (I)
-- [x] `useAdminOrdersLogic`: filtro por estado, cambio estado (I)
-- [x] Fixtures: `products-registry`, `users-registry`; órdenes admin en `orders-registry`
-- [x] MSW/Cypress: productos admin, usuarios, órdenes admin
-- [x] `stubAdminApi` ampliado (productos, pedidos, usuarios)
-- [x] E2E: `admin-products.cy.ts`, `admin-orders.cy.ts`, `admin-users.cy.ts`
-
-| Área | Tests sugeridos | Capas |
-|------|-----------------|-------|
-| `entities/product/api/productApi.ts` | CRUD admin, imágenes, estado | I |
-| `entities/user/api/authApi.ts` | listUsuarios, cambio rol/estado (admin) | I |
-| `features/admin/model/useAdminOrdersLogic.ts` | Filtro por estado, cambio estado | I |
-| **E2E** `admin-products.cy.ts` | Login admin → listar → crear producto | E |
-| **E2E** `admin-orders.cy.ts` | Ver pedidos → cambiar estado | E |
-| **E2E** `admin-users.cy.ts` | Listar usuarios → editar rol | E |
-
-**Fixtures:** `products-registry.ts`, `users-registry.ts`; funciones admin en `orders-registry.ts`.
-
-### Fase 7 — Checkout UI, WebPay Plus y cobertura al 100 % ✅ cerrada
-
-Objetivo: llevar a ~100 % la cobertura de líneas/statements del módulo de checkout y pasarelas (con umbral realista de ramas ~80 %) y fijar el umbral en Vite.
-
-- [x] `features/checkout/ui/**` (PaymentStep, OrderSummary, CheckoutContent, ReviewAndShippingStep, PickupBranchSelector, ShippingServiceSelector, CheckoutLineItems, SimulatedStripeForm, SimulatedQPayProForm, SimulatedWebpayForm, SimulatedMercadoPagoForm, BankTransferAccounts, OrderBankTransferSection, ContraEntregaForm)
-- [x] `features/checkout/model/**` (useCheckoutLogic, useCheckoutSuccessRecommendations, schemas)
-- [x] `features/checkout/lib/**` (payment-methods, bank-transfer-accounts, transfer-order-storage)
-- [x] `entities/order/api/**` (ordersApi). Nota: `paymentApi.ts`/`paymentGatewayApi.ts` viven en `features/checkout/api/**`, que queda **fuera** del `include` (ver «Hueco de config conocido»)
-- [x] `entities/shipping/model/**` (mappers de envío)
-- [x] `pages/checkout/**`, `pages/checkout-success/**`, `widgets/checkout/**` (CheckoutPage, CheckoutSuccessPage, CheckoutSuccessView)
-- [x] `shared/lib/**` y `shared/api/**` (format, api-url, api-error)
-- [x] Módulo **WebPay** al 100 % de cobertura (ver [pruebas-webpay-plus.md](pruebas-webpay-plus.md))
-- [x] Umbrales fijados en `vite.config.ts`
-
-#### Cobertura y umbrales
-
-`pnpm test:coverage` mide solo el **alcance de Fase 7** (checkout + pasarelas + shared helpers), no todo `src/**`; así el umbral es exigente y estable aunque widgets sin tests (admin, cart, layout, home, catalog) sigan sin cubrir.
-
-**Valores actuales (Fase 7):**
-
-| Métrica | Valor |
-|---------|-------|
-| Statements | 90.99 % |
-| Branches | 85.48 % |
-| Functions | 92.82 % |
-| Lines | 91.88 % |
-
-**Umbrales en `vite.config.ts`** (impiden regresión en CI):
-
-```ts
-thresholds: {
-    lines: 90,
-    statements: 90,
-    branches: 85,
-    functions: 90,
-},
+# 4. Compilación de producción limpia con Vite 7
+pnpm --dir frontend run build
 ```
-
-**Nota sobre ramas:** la regla de este plan es perseguir ~100 % en *lines/statements*; el umbral de *branches* se fija más bajo (85 %) porque los operadores ternarios/`switch` largos y guards defensivos generan ramas de baja probabilidad.
-
-#### Qué falta para llegar a ~100 % (por archivo)
-
-El gap restante del alcance de Fase 7 se concentra en pocos archivos:
-
-| Archivo | Líneas | Qué falta cubrir |
-|---------|--------|------------------|
-| `features/checkout/model/useCheckoutLogic.ts` | ~83 % | Ramas terminales del polling (timeout, `RECHAZADA`/`ABORTADA`, errores de red), fallo al crear la orden, `iniciarWebpay`/`confirmarWebpay` con error, carrito vacío al cargar y validaciones por paso |
-| `features/checkout/lib/transfer-order-storage.ts` | ~91 % | 4 líneas de borde de `localStorage` (marcado/limpieza) |
-| `features/checkout/ui/CheckoutContent.tsx` | ~96.8 % stmts | Statements condicionales de orquestación |
-
-Regla: perseguir 100 % en *lines/statements*. Para **código muerto o stubs** (componentes comentados/deshabilitados) usar `/* v8 ignore next */` con justificación, en vez de escribir tests artificiales o marcar un "falso 100 %".
-
-#### Buenas prácticas de configuración
-
-| Práctica | Recomendación |
-|----------|---------------|
-| `coverage.all: true` | Hoy es el default de Vitest; explicitarlo garantiza que todo archivo del `include` cuente aunque no sea importado (si el default cambia de versión, el umbral dejaría de ser real) |
-| Reporter | `['text-summary', 'html', 'lcov']` o `json-summary` para CI/codecov; `text` completo es ruidoso con ~70 archivos |
-| `pool: 'threads'` en config | Hoy es workaround de Windows que se recuerda en docs; en CI conviene que `pnpm test:coverage` lo use por defecto |
-| Margen de umbrales | Dejar 2–3 pt de aire sobre el valor real (hoy: lines 90 vs 91.88, branches 85 vs 85.48); subir `branches` a ~88 cuando `useCheckoutLogic` quede cubierto |
-| `thresholds.autoUpdate` | **No usar**: reescribe el config silenciosamente y enmascara regresiones |
-| `perFile` | Hoy es agregado; para gate por archivo revisar el HTML o un grep per-file antes de activar `perFile: true` (puede ser frágil con stubs nuevos) |
-| `exclude` | Añadir `**/*.d.ts` y `src/vite-env.d.ts` si aparecen en el reporte |
-| Crecimiento incremental | Cada área de Fase 8 entra al `include` **solo con sus tests**; nunca agrandar el glob "para ver qué falta" sin cubrir antes, o el umbral falla y se termina bajando |
-| Gate de CI | Falta un workflow (GitHub Actions) que corra `pnpm test:coverage`; el umbral solo protege si se ejecuta en el pipeline, no en el IDE |
-
-**Hueco de config conocido:** el `include` cubre `features/checkout/{ui,model,lib}/**` y `entities/order/api/**`, pero **no** `features/checkout/api/**` (`paymentApi.ts`, `paymentGatewayApi.ts`). Esos archivos corren sus tests pero no pesan en el umbral. Decidir: agregarlos al `include` (y cubrirlos) o dejarlos fuera deliberadamente documentado.
-
-#### Impacto en cobertura de retirar Stripe y Mercado Pago
-
-Decisión de equipo: **Stripe y Mercado Pago se retiran del proyecto** (se mantienen QPayPro, WebPay Plus y Transferencia bancaria). Impacto esperado en cobertura al limpiarlos:
-
-- **No baja el coverage; tiende a subirlo levemente.** Se eliminan líneas/ramas sin cubrir de `useCheckoutLogic.ts` (su gap principal) y las ramas al ~50 % de `SimulatedStripeForm`. Los componentes `SimulatedStripeForm`/`SimulatedMercadoPagoForm` están ~100 % cubiertos, así que al borrarlos el ratio global queda igual (numerador y denominador bajan a la vez).
-- **Baja el conteo de tests** (aprox. 346 → ~338–341 según cuántos casos se eliminen) y de archivos de test (69 → 67).
-- La lógica simulada vive sobre todo en `features/checkout/api/paymentApi.ts`, que **no está en el `include`**, así que su limpieza no afecta los umbrales.
-
-### Fase 5 — Auth avanzada y sesión (prioridad media)
-
-| Área | Tests sugeridos | Capas |
-|------|-----------------|-------|
-| `app/router/PrivateRoute.tsx` | Redirige a login; bloquea rol incorrecto | C |
-| `features/auth` | Forgot / reset password (si se usa en prod) | I + E |
-| `shared/lib/jwt-expiry.ts` | Expiración de token | U |
-| `features/auth/ui/SessionExpiryWarning.tsx` | Aviso antes de expirar | C |
-| ~~**E2E** `auth.cy.ts` (ampliar)~~ | ~~Registro → login; ruta protegida~~ | *(Fase 0)* |
-
-### Fase 6 — UI compartida y regresiones (prioridad baja, continua)
-
-| Área | Tests sugeridos | Capas |
-|------|-----------------|-------|
-| `shared/lib/format*.ts`, `zod-helpers` | Formato moneda, fechas | U |
-| `shared/ui/Button`, `FormField`, `Input` | Variantes, errores, disabled | C |
-| `widgets/layout/Navbar` | Contador carrito, menú auth logueado/no logueado | C + E smoke |
-| **E2E smoke** `navigation.cy.ts` | Home, footer links, breadcrumbs catálogo | E |
-
-### Orden de implementación recomendado
-
-```text
-Fase 0 ✅  →  Fase 1 ✅  →  Fase 2 ✅  →  Fase 3 ✅  →  Fase 4 ✅ (admin)
-                    ↓
-              Fase 7 ✅ (checkout UI + WebPay + umbrales)  →  Fase 8 (resto de src)
-                    ↓
-              Fase 5 (sesión) en paralelo si hay bugs de auth
-                    ↓
-              Fase 6 (UI shared, continuo)
-```
-
-### Fase 8 — Resto de `src` (roadmap)
-
-Alcance de cobertura actual de `pnpm test:coverage`: **exclusivamente la Fase 7**. Los widgets/features que quedan fuera del `include` y que son candidatos a siguientes fases:
-
-| Área | Estado |
-|------|--------|
-| `widgets/admin`, `features/admin` UI | Sin cobertura de componente |
-| `widgets/cart`, `features/cart` UI | Sin cobertura de componente |
-| `widgets/layout` (Navbar, Footer) | Sin cobertura de componente |
-| `pages/home`, `pages/catalog`, `widgets/catalog` | Sin cobertura de componente |
-| `entities/user/model` (mappers, profileLogic) | Sin cobertura |
-| `shared/ui/**` (Button, FormField, Input, ProductCard) | Parcial |
-
-Para incorporar un área a la cobertura: agregar su glob a `coverage.include` en `vite.config.ts`, cubrir sus archivos y re-validar que los umbrales sigan pasando.
-
-### Criterios para elegir capa
-
-| Si… | Preferir |
-|-----|----------|
-| Función pura sin React ni fetch | **U** — Vitest directo |
-| `*Api.ts` o hook con fetch | **I** — MSW + `renderHook` |
-| Render condicional, props, accesibilidad | **C** — RTL |
-| Varias pantallas, routing, localStorage, navbar | **E** — Cypress (pocos casos, happy path + 1 error) |
-
-**Regla práctica:** por cada feature nueva, mínimo **1 test U o I** + **1 E2E del happy path** si es flujo de usuario crítico.
-
-### Meta de cobertura sugerida (cuando el plan avance)
-
-| Capa | Objetivo orientativo |
-|------|----------------------|
-| `features/*/lib`, `entities/*/model` (helpers) | 80 %+ |
-| `entities/*/api` | Caso feliz + error por endpoint público |
-| Componentes `shared/ui` | Solo los reutilizados y con lógica |
-| E2E | 10–15 specs cubriendo journeys críticos (no duplicar todo en Cypress) |
-| Checkout + pasarelas (Fase 7) | **Umbral fijado**: lines/statements 90 %, branches 85 %, functions 90 % |
-
-Ejecutar periódicamente: `pnpm test:coverage` y revisar gaps en checkout, cart y profile.
-
----
-
-## Cómo añadir tests nuevos
-
-### Unit / helper puro
-
-1. Crear `miModulo.test.ts` junto al archivo.
-2. No hace falta MSW si no hay `fetch`.
-
-### Componente React
-
-1. Crear `Component.test.tsx` junto al componente.
-2. `render()` o `renderWithRouter()` según necesite rutas.
-3. Si el componente hace fetch al montar, añadir handler en `handlers.ts` o `server.use()` en el test.
-
-### Función de API (`entities/*/api`)
-
-1. Crear `*Api.test.ts` junto al módulo API.
-2. MSW global ya intercepta; usar fixtures existentes o ampliar handlers.
-
-### Flujo E2E
-
-1. Añadir `cypress/e2e/mi-flujo.cy.ts`.
-2. Reutilizar `cy.stubShopApi()` / `stubAuthApi()` / `stubAuthenticatedApi()`.
-3. Si el flujo llama endpoints nuevos, extender fixtures + handlers MSW + commands Cypress en el mismo PR.
-
----
-
-## TypeScript en Cypress (`cy` en rojo)
-
-**No es normal** que `cy`, `Cypress`, `describe` o `it` aparezcan en rojo de forma permanente. Suele deberse a que el IDE no aplica el `tsconfig` de Cypress.
-
-### Qué hicimos en el repo
-
-1. **`cypress/tsconfig.json`** — incluye `"types": ["cypress", "node"]` para specs y support.
-2. **ESLint** — globals `cy`, `Cypress` y Mocha (`describe`, `it`, …) en archivos `cypress/**/*.ts`.
-
-Cypress detecta automáticamente `cypress/tsconfig.json` para type-check de specs y support.
-
-### Si el IDE sigue marcando errores
-
-1. Recargar la ventana del editor (Command Palette → *Developer: Reload Window*).
-2. Abrir un archivo dentro de `cypress/e2e/` y comprobar en la barra de estado qué `tsconfig` usa el IDE (debe ser `cypress/tsconfig.json`).
-3. Ejecutar `pnpm exec tsc -p cypress/tsconfig.json --noEmit` — si pasa, el problema es solo del language service del IDE.
-
-Los archivos bajo `src/**/*.test.ts` usan tipos de **Vitest** (`tsconfig.json` principal), no los de Cypress. Eso es correcto: cada carpeta tiene su contexto de tipos.
-
----
-
-## Troubleshooting
-
-| Problema | Causa probable | Solución |
-|----------|----------------|----------|
-| Vitest: `Unhandled request` | Falta handler MSW | Añadir ruta en `handlers.ts` o `server.use()` |
-| Vitest: `waitFor` cuelga al usar `vi.useFakeTimers()` | RTL no avanza los timers simulados | Hacer el setup (incl. `waitFor`) con timers reales y activar `vi.useFakeTimers()` justo antes de disparar la acción; ver `useCheckoutLogic.polling.test.tsx` |
-| Vitest: schema Zod falla | Fixture no alineada al backend | Ajustar fixture según `*ApiSchema` |
-| E2E: `cy.wait('@login')` timeout | Intercept no registrado o formulario no enviado | Verificar `stubAuthApi()` y selectores del login |
-| E2E: inputs no clicables | Navbar sticky / `body { position: fixed }` | Scopear formulario; `{ force: true }` si aplica |
-| E2E usa `npm run` | Script antiguo de `start-server-and-test` | Usar scripts `test:e2e` actuales (con `pnpm dev`) |
-| MSW / app URL distinta | `.env` con otro puerto | Unificar `VITE_API_URL`; Vitest la carga vía `loadEnv` |
-| Vitest en Windows (timeout workers) | Pool `forks` lento o colgado | `pnpm exec vitest run --pool=threads --maxWorkers=1` |
-| Cypress binary missing | `approve-builds` de pnpm | `pnpm exec cypress install` |
-
-### Artefactos ignorados por git
-
-- `coverage/`
-- `cypress/screenshots/`
-- `cypress/videos/`
-
----
-
-## Referencias
-
-- [Vitest — Config](https://vitest.dev/config/)
-- [MSW — Node integration](https://mswjs.io/docs/integrations/node)
-- [Cypress — Best practices](https://docs.cypress.io/guides/references/best-practices)
-- [Testing Library — Guiding Principles](https://testing-library.com/docs/guiding-principles)
