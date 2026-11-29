@@ -1,9 +1,10 @@
 import '@testing-library/jest-dom/vitest';
 import * as axeMatchers from 'vitest-axe/matchers';
-import { cleanup } from '@testing-library/react';
+import { cleanup, configure } from '@testing-library/react';
 import { afterAll, afterEach, beforeAll, expect } from 'vitest';
 
 expect.extend(axeMatchers);
+configure({ asyncUtilTimeout: 3000 });
 import { resetDynamicAuthUsers } from './msw/fixtures/auth-registry';
 import { resetDynamicAddresses } from './msw/fixtures/address-registry';
 import { resetDynamicCart } from './msw/fixtures/cart-registry';

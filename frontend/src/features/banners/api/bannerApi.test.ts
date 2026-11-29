@@ -1,4 +1,5 @@
 import { describe, expect, it, vi, beforeEach, afterEach } from 'vitest';
+import { setAccessToken } from '@/lib/auth-token-store';
 import * as bannerApi from './bannerApi';
 import type { BannerApi } from '../types';
 
@@ -21,7 +22,7 @@ describe('bannerApi', () => {
     const originalFetch = globalThis.fetch;
 
     beforeEach(() => {
-        localStorage.setItem('token', 'test-token');
+        setAccessToken('test-token');
     });
 
     afterEach(() => {

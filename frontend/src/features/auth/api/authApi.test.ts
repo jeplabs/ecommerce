@@ -1,6 +1,19 @@
+import { HttpResponse, http } from 'msw';
 import { describe, expect, it } from 'vitest';
-import { login, register, refreshToken, silentRefresh, logout } from './authApi';
+import { API_URL } from '@/config';
+import {
+    login,
+    loginWithForm,
+    register,
+    refreshToken,
+    silentRefresh,
+    logout,
+    logoutAll,
+    forgotPassword,
+    resetPassword,
+} from './authApi';
 import { getAccessToken, clearAuthTokens } from '@/lib/auth-token-store';
+import { server } from '@/test/msw/server';
 import {
     MOCK_ADMIN_EMAIL,
     MOCK_LOGIN_EMAIL,
@@ -101,5 +114,36 @@ describe('authApi.refreshToken & silentRefresh', () => {
 
         await logout();
         expect(getAccessToken()).toBeNull();
+
+        await loginWithForm({ email: MOCK_LOGIN_EMAIL, password: MOCK_LOGIN_PASSWORD });
+        expect(getAccessToken()).toBe(mockAuthTokenResponse.token);
+
+        await logoutAll();
+        expect(getAccessToken()).toBeNull();
+    });
+
+    it('refreshToken y silentRefresh manejan respuestas no exitosas limpiando el token', async () => {
+        server.use(
+            http.post(`${API_URL}/api/auth/refresh`, () =>
+                HttpResponse.json({ mensaje: 'Refresh expirado' }, { status: 401 })
+            )
+        );
+
+        await expect(refreshToken()).rejects.toThrow('Refresh expirado');
+        expect(getAccessToken()).toBeNull();
+
+        const silentRes = await silentRefresh();
+        expect(silentRes).toBeNull();
+    });
+
+    it('forgotPassword y resetPassword ejecutan solicitudes y propagan errores HTTP', async () => {
+        const forgotRes = await forgotPassword(MOCK_LOGIN_EMAIL);
+        expect(forgotRes.mensaje).toBeTruthy();
+
+        const resetRes = await resetPassword('tok-123', 'Password1!', 'Password1!');
+        expect(resetRes.mensaje).toBeTruthy();
+
+        await expect(forgotPassword('')).rejects.toThrow('El email es obligatorio');
+        await expect(resetPassword('', 'a', 'b')).rejects.toThrow('Datos inválidos');
     });
 });

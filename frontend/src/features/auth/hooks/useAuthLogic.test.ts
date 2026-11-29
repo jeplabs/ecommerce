@@ -151,4 +151,40 @@ describe('useAuthLogic', () => {
         expect(result.current.isAuthenticated).toBe(false);
         expect(result.current.userRol).toBeNull();
     });
+
+    it('rehidrata sesión vía silentRefresh si existe has_session y ejecuta activarUsuario / desactivarUsuario', async () => {
+        localStorage.setItem('has_session', '1');
+
+        const { result } = renderHook(() => useAuthLogic());
+
+        await waitFor(() => {
+            expect(result.current.loading).toBe(false);
+            expect(result.current.isAuthenticated).toBe(true);
+        });
+
+        await act(async () => {
+            const actRes = await result.current.activarUsuario(2);
+            expect(actRes.success).toBe(true);
+
+            const desRes = await result.current.desactivarUsuario(2);
+            expect(desRes.success).toBe(true);
+        });
+
+        // Simular evento storage de cierre de sesión en otra pestaña
+        act(() => {
+            window.dispatchEvent(
+                new StorageEvent('storage', { key: 'has_session', newValue: null })
+            );
+        });
+
+        expect(result.current.isAuthenticated).toBe(false);
+
+        // Sin sesión activa, activarUsuario/desactivarUsuario devuelven "No hay sesión"
+        await act(async () => {
+            const noSessionAct = await result.current.activarUsuario(2);
+            expect(noSessionAct.success).toBe(false);
+            const noSessionDes = await result.current.desactivarUsuario(2);
+            expect(noSessionDes.success).toBe(false);
+        });
+    });
 });

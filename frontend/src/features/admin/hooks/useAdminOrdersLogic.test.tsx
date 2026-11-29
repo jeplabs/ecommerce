@@ -3,6 +3,7 @@ import { MemoryRouter } from 'react-router-dom';
 import { act, renderHook, waitFor } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 import { AppProviders } from '@/app/providers/AppProviders';
+import { setAccessToken } from '@/lib/auth-token-store';
 import { useAdminOrdersLogic } from './useAdminOrdersLogic';
 import { mockAdminAuthTokenResponse } from '@/test/msw/fixtures/auth';
 import { MOCK_ORDER_PENDING_ID } from '@/test/msw/fixtures/orders-registry';
@@ -18,7 +19,7 @@ function createWrapper() {
 }
 
 function seedAdminToken() {
-    localStorage.setItem('token', mockAdminAuthTokenResponse.token);
+    setAccessToken(mockAdminAuthTokenResponse.token);
     localStorage.setItem('rol', 'ROLE_ADMIN');
 }
 

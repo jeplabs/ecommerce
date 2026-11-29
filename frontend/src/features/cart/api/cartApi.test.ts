@@ -1,62 +1,70 @@
-import { describe, expect, it } from 'vitest';
-import { cartApi } from './cartApi';
+import { HttpResponse, http } from 'msw';
+import { beforeEach, describe, expect, it } from 'vitest';
+import { API_URL } from '@/config';
+import { setAccessToken } from '@/lib/auth-token-store';
 import { mockAuthTokenResponse } from '@/test/msw/fixtures/auth';
-import { getDynamicCart } from '@/test/msw/fixtures/cart-registry';
 import { mockProduct } from '@/test/msw/fixtures/products';
-
-function seedAuth() {
-    localStorage.setItem('token', mockAuthTokenResponse.token);
-}
+import { server } from '@/test/msw/server';
+import { cartApi } from './cartApi';
 
 describe('cartApi', () => {
-    it('getCart devuelve carrito vacío inicial', async () => {
-        seedAuth();
+    beforeEach(() => {
+        setAccessToken(mockAuthTokenResponse.token);
+    });
 
+    it('obtiene el carrito actual (getCart)', async () => {
         const cart = await cartApi.getCart();
-
-        expect(cart.items).toHaveLength(0);
-        expect(cart.total).toBe(0);
+        expect(cart.estado).toBe('ACTIVO');
+        expect(cart.items).toEqual([]);
     });
 
-    it('addToCart agrega un producto', async () => {
-        seedAuth();
+    it('agrega un producto con addToCart y con addCartItem', async () => {
+        const afterFirst = await cartApi.addToCart(mockProduct.id, 1);
+        expect(afterFirst.totalItems).toBe(1);
 
-        const cart = await cartApi.addToCart(mockProduct.id, 1);
-
-        expect(cart.items).toHaveLength(1);
-        expect(cart.items[0]?.nombreProducto).toBe(mockProduct.nombre);
-        expect(cart.totalItems).toBe(1);
+        const afterSecond = await cartApi.addCartItem({
+            productoId: mockProduct.id,
+            cantidad: 2,
+        });
+        expect(afterSecond.totalItems).toBe(3);
     });
 
-    it('updateItemQuantity actualiza cantidad', async () => {
-        seedAuth();
-        const added = await cartApi.addToCart(mockProduct.id, 1);
-        const itemId = added.items[0]!.id;
+    it('actualiza cantidad (updateItemQuantity), elimina ítem (removeItem) y vacía carrito (clearCart)', async () => {
+        const created = await cartApi.addToCart(mockProduct.id, 1);
+        const itemId = created.items[0]!.id;
 
-        const updated = await cartApi.updateItemQuantity(itemId, 3);
+        const updated = await cartApi.updateItemQuantity(itemId, 4);
+        expect(updated.totalItems).toBe(4);
 
-        expect(updated.items[0]?.cantidad).toBe(3);
-        expect(updated.totalItems).toBe(3);
-    });
+        const removed = await cartApi.removeItem(itemId);
+        expect(removed.items).toHaveLength(0);
 
-    it('removeItem elimina un ítem', async () => {
-        seedAuth();
-        const added = await cartApi.addToCart(mockProduct.id, 1);
-        const itemId = added.items[0]!.id;
-
-        const cart = await cartApi.removeItem(itemId);
-
-        expect(cart.items).toHaveLength(0);
-        expect(cart.total).toBe(0);
-    });
-
-    it('clearCart vacía el carrito', async () => {
-        seedAuth();
         await cartApi.addToCart(mockProduct.id, 2);
+        const cleared = await cartApi.clearCart();
+        expect(cleared.items).toHaveLength(0);
+    });
 
-        const cart = await cartApi.clearCart();
+    it('renueva la expiración del carrito (renovarCart)', async () => {
+        const renewed = await cartApi.renovarCart();
+        expect(renewed.expiracion?.segundosRestantes).toBe(1800);
+    });
 
-        expect(cart.items).toHaveLength(0);
-        expect(getDynamicCart().totalItems).toBe(0);
+    it('restaura un carrito expirado (restaurarCart) y propaga error cuando falla', async () => {
+        const restored = await cartApi.restaurarCart();
+        expect(restored.carrito.estado).toBe('ACTIVO');
+        expect(restored.itemsNoRestaurados).toEqual([]);
+
+        server.use(
+            http.post(`${API_URL}/api/carrito/restaurar`, () =>
+                HttpResponse.json(
+                    { mensaje: 'No hay carrito expirado para restaurar' },
+                    { status: 404 }
+                )
+            )
+        );
+
+        await expect(cartApi.restaurarCart()).rejects.toThrow(
+            'No hay carrito expirado para restaurar'
+        );
     });
 });

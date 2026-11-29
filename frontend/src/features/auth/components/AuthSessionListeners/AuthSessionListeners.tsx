@@ -3,12 +3,15 @@ import { useEffect, useRef } from 'react';
 
 import { subscribeSessionInvalidated } from '@/lib/auth-session-sync';
 
-
 const TOAST_DEBOUNCE_MS = 4500;
 
 /**
- * Efectos globales ligados a la sesión (toasts, aviso de caducidad JWT).
- * Debe montarse dentro de ToastProvider y AuthProvider.
+ * Efectos globales ligados a la sesión (toast cuando la sesión deja de ser válida).
+ * Debe montarse dentro de AppProviders.
+ *
+ * ARQUITECTURA DOBLE TOKEN: la renovación del Access Token es silenciosa (Refresh Token en
+ * Cookie HttpOnly), por lo que no se muestra ningún modal de caducidad inminente.
+ * Ver docs/guides/arquitectura-jwt-doble-token.md §7.4.
  */
 export default function AuthSessionListeners() {
     const { showWarning } = useToast();
@@ -27,12 +30,5 @@ export default function AuthSessionListeners() {
         });
     }, [showWarning]);
 
-    // ARQUITECTURA DOBLE TOKEN:
-    // La renovación del Access Token se realiza de forma silenciosa y transparente en segundo plano
-    // (mediante Refresh Token en Cookie HttpOnly), por lo que ya no es necesario interrumpir al usuario
-    // con un modal emergente que avise sobre la caducidad inminente del Access Token.
-    // Se conserva la referencia al componente comentada por retrocompatibilidad y trazabilidad.
-    //
-    // return <SessionExpiryWarning />;
     return null;
 }

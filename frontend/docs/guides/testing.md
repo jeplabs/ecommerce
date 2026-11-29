@@ -17,7 +17,7 @@ Esta guía documenta la arquitectura, convenciones y mejores prácticas profesio
 3. [Estructura de Archivos y Convención de Extensiones](#3-estructura-de-archivos-y-convención-de-extensiones)
 4. [Jerarquía Oficial de Locators Orientados al Usuario (RTL y Playwright)](#4-jerarquía-oficial-de-locators-orientados-al-usuario-rtl-y-playwright)
 5. [Pruebas Unitarias e Integración con Vitest 4 + React Testing Library](#5-pruebas-unitarias-e-integración-con-vitest-4--react-testing-library)
-6. [Aislamiento de TanStack Query 5 y Zustand 5 en Tests](#6-aislamiento-de-tanstack-query-5-y-zustand-5-en-tests)
+6. [Aislamiento de TanStack Query 5, Zustand 5 y Concurrencia en Tests](#6-aislamiento-de-tanstack-query-5-zustand-5-y-concurrencia-en-tests)
 7. [Pruebas de Accesibilidad Automatizadas con `vitest-axe` (`*.a11y.test.tsx`)](#7-pruebas-de-accesibilidad-automatizadas-con-vitest-axe-a11ytesttsx)
 8. [Simulación de API con MSW 2 y Registros Dinámicos (`*-registry.ts`)](#8-simulación-de-api-con-msw-2-y-registros-dinámicos--registryts)
 9. [Arquitectura E2E con Playwright 1.65 (POM + Fixtures + User Stories)](#9-arquitectura-e2e-con-playwright-165-pom--fixtures--user-stories)
@@ -172,7 +172,7 @@ Tanto en **React Testing Library** (`screen.*`) como en **Playwright** (`page.*`
 
 ---
 
-## 6. Aislamiento de TanStack Query 5 y Zustand 5 en Tests
+## 6. Aislamiento de TanStack Query 5, Zustand 5 y Concurrencia en Tests
 
 Uno de los riesgos más comunes al usar gestores de caché y estado fuera del árbol de React es la **fuga de estado entre tests** (*test pollution*).
 
@@ -183,6 +183,11 @@ En [src/test/setup.ts](../../src/test/setup.ts), el hook `afterEach` garantiza a
 4. **Caché de TanStack Query**: `resetQueryClientCache()` (`queryClient.clear()`)
 5. **Stores de Zustand**: `resetToastStore()`, `resetFavoritesStore()`, `resetCartUiStore()`
 6. **Web Storage del Navegador**: `localStorage.clear()` y `sessionStorage.clear()`
+
+### Estabilidad y Concurrencia en Local vs. CI/CD
+Para evitar *flaky tests* y contención de hilos (*thread thrashing*) al levantar 180+ entornos JSDOM + MSW en paralelo:
+- **`configure({ asyncUtilTimeout: 3000 })` en `setup.ts`**: Amplía el margen máximo de espera de `waitFor` / `findBy*` de `1000ms` a `3000ms` (sin penalizar la velocidad, ya que el polling sigue siendo cada `50ms` y resuelve inmediatamente).
+- **`maxWorkers: process.env.CI ? 2 : '50%'` en `vite.config.ts`**: En runners de CI/CD (`process.env.CI`) limita la concurrencia a `2` workers (evitando errores de memoria `OOM`), y en máquinas de desarrollo local utiliza el `50%` de los núcleos disponibles para ejecutar la suite rápidamente sin saturar el sistema operativo.
 
 > **Buena práctica en tests de sesión Admin/Cliente**:
 > Dado que la aplicación almacena el Access Token JWT en memoria RAM (`auth-token-store.ts`), en los tests unitarios de hooks autenticados inicializa la sesión con `setAccessToken(mockAdminAuthTokenResponse.token)` en lugar de escribir tokens en `localStorage`.
@@ -287,7 +292,9 @@ Los tests E2E se agrupan en subcarpetas por dominio (`auth/`, `catalog/`, `check
 
 ## 10. Cobertura de Código (`vite.config.ts`) y Criterios de Calidad
 
-La configuración de cobertura en `vite.config.ts` abarca toda la arquitectura **Bulletproof React**:
+La configuración de cobertura V8 en [vite.config.ts](../../vite.config.ts) audita toda la estructura **Bulletproof React**, aplicando una política de **exclusión quirúrgica** y **umbrales diferenciados por criticidad (Tiered Thresholds)**.
+
+### 10.1. Qué se incluye y qué se excluye (y por qué)
 
 ```ts
 include: [
@@ -299,16 +306,55 @@ include: [
     'src/stores/**/*.{ts,tsx}',
     'src/utils/**/*.{ts,tsx}',
 ],
+exclude: [
+    'src/main.tsx',
+    'src/test/**',
+    'src/app/router/AppRouter.tsx',
+    'src/app/router/ScrollToTop.tsx',
+    'src/app/router/LazyRouteFallback/**',
+    'src/app/routes/*.tsx',
+    'src/app/routes/admin/**',
+    'src/app/routes/auth/**',
+    'src/app/routes/checkout/**',
+    '**/*.d.ts',
+    '**/*.test.{ts,tsx}',
+    '**/*.spec.{ts,tsx}',
+    '**/*.module.css',
+    '**/*.css',
+    '**/index.ts',
+    '**/types.ts',
+    '**/types/**',
+],
 ```
 
-### Checklist Obligatorio antes de cada Pull Request / Entrega
+**Criterio arquitectónico en `src/app/`:**
+- **SÍ se auditan en Vitest (`include`)**:
+  - `src/app/providers/**`: Contextos globales (`AuthProvider`, `ConfigProvider`, `CartProvider`, `CheckoutProvider`, `ProfileProvider`).
+  - `src/app/router/PrivateRoute/**` y `src/app/router/GuestRoute/**`: Guards con lógica real de autorización y protección por rol (`ROLE_ADMIN` vs. cliente).
+  - `src/app/routes/home/**`: `HomeContent.tsx`, que contiene lógica de composición de secciones y banners.
+- **SÍ se excluyen del coverage unitario (`exclude`)**:
+  - Los wrappers declarativos de 4 líneas para `React.lazy()` (`src/app/routes/*.tsx` y `src/app/routes/{admin,auth,checkout}/**`) y el árbol declarativo `<Routes>` en `AppRouter.tsx`. Estos archivos no contienen lógica condicional y se validan de extremo a extremo en **Playwright E2E** al navegar por las URLs reales (`page.goto(...)`), evitando escribir tests unitarios artificiales (*vanity coverage*).
+
+### 10.2. Umbrales por Niveles (Global vs. Dominios Críticos)
+
+En lugar de un único porcentaje plano, `vite.config.ts` exige un piso global para toda la SPA y umbrales estrictos (`85%–90%`) para los módulos transversales y de misión crítica:
+
+| Ámbito / Glob en `vite.config.ts` | Lines | Statements | Branches | Functions | Justificación |
+|---|---|---|---|---|---|
+| **Global (Toda la SPA)** | `70%` | `70%` | `60%` | `68%` | Piso saludable combinando tests de integración en Vitest con flujos de UI cubiertos en Playwright E2E. |
+| **`src/features/checkout/**`** | `85%` | `85%` | `75%` | `85%` | Flujo crítico de negocio (creación de órdenes, reglas de envío, Webpay, QPayPro y transferencia). |
+| **`src/lib/**`** | `85%` | `85%` | `75%` | `80%` | Infraestructura crítica (`auth-token-store`, `http-session`, `auth-session-sync`, `react-query`). |
+| **`src/hooks/**`** | `90%` | `90%` | `90%` | `90%` | Hooks transversales reutilizables (`useClickOutside`, `useEscapeKey`, `useScrollToTopOnPageChange`). |
+| **`src/utils/**`** | `90%` | `90%` | `90%` | `90%` | Formateo multimoneda (`GTQ`/`CLP` sin decimales) y helpers de validación Zod. |
+
+### 10.3. Checklist Obligatorio antes de cada Pull Request / Entrega
 
 ```bash
 # 1. Verificación estricta de tipos (0 errores)
 pnpm --dir frontend exec tsc --noEmit
 
-# 2. Suite completa de Vitest (Unitarios, Integración y Accesibilidad axe-core)
-pnpm --dir frontend test
+# 2. Suite completa de Vitest + Verificación de Umbrales de Cobertura V8
+pnpm --dir frontend run test:coverage
 
 # 3. Suite End-to-End con Playwright (Guatemala GTQ + Chile CLP)
 pnpm --dir frontend run test:e2e

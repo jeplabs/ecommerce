@@ -1,12 +1,16 @@
 import type { ReactNode } from 'react';
 import { MemoryRouter } from 'react-router-dom';
 import { act, renderHook, waitFor } from '@testing-library/react';
+import { HttpResponse, http } from 'msw';
 import { describe, expect, it } from 'vitest';
-import { AppProviders } from '@/app/providers/AppProviders';import { useAuth } from '@/app/providers';
+import { AppProviders } from '@/app/providers/AppProviders';
+import { useAuth } from '@/app/providers';
+import { API_URL } from '@/config';
 import { useCartLogic } from './useCartLogic';
 import { mockAuthTokenResponse } from '@/test/msw/fixtures/auth';
 import { mockProduct } from '@/test/msw/fixtures/products';
 import { setAccessToken } from '@/lib/auth-token-store';
+import { server } from '@/test/msw/server';
 
 function createWrapper() {
     return function Wrapper({ children }: { children: ReactNode }) {
@@ -24,7 +28,7 @@ function seedCustomerSession() {
 }
 
 describe('useCartLogic', () => {
-    it('calcula total y cantidad al agregar productos', async () => {
+    it('calcula total y cantidad al agregar productos, actualizar cantidad, eliminar y vaciar', async () => {
         seedCustomerSession();
 
         const { result } = renderHook(() => useCartLogic(), { wrapper: createWrapper() });
@@ -39,6 +43,32 @@ describe('useCartLogic', () => {
         expect(result.current.cartCount).toBe(2);
         expect(result.current.cartTotal).toBe(mockProduct.precioVenta * 2);
         expect(result.current.isEmpty).toBe(false);
+
+        const itemId = result.current.items[0]!.id;
+
+        await act(async () => {
+            const upd = await result.current.updateQuantity(itemId, 5);
+            expect(upd.success).toBe(true);
+        });
+        expect(result.current.cartCount).toBe(5);
+
+        // Si cantidad <= 0 delega a removeFromCart
+        await act(async () => {
+            const rem = await result.current.updateQuantity(itemId, 0);
+            expect(rem.success).toBe(true);
+        });
+        expect(result.current.isEmpty).toBe(true);
+
+        await act(async () => {
+            await result.current.addToCart(mockProduct.id, 3);
+        });
+        expect(result.current.cartCount).toBe(3);
+
+        await act(async () => {
+            const cleared = await result.current.clearCart();
+            expect(cleared.success).toBe(true);
+        });
+        expect(result.current.isEmpty).toBe(true);
     });
 
     it('vacía ítems al cerrar sesión', async () => {
@@ -70,7 +100,7 @@ describe('useCartLogic', () => {
         expect(result.current.cart.isEmpty).toBe(true);
     });
 
-    it('devuelve error si falla la API al agregar', async () => {
+    it('devuelve error si falla la API al agregar, actualizar, eliminar o vaciar', async () => {
         seedCustomerSession();
 
         const { result } = renderHook(() => useCartLogic(), { wrapper: createWrapper() });
@@ -83,6 +113,189 @@ describe('useCartLogic', () => {
             if (!response.success) {
                 expect(response.error).toBeTruthy();
             }
+        });
+
+        // Agregar ítem válido para probar rollback en removeFromCart y errores en updateQuantity/clearCart
+        await act(async () => {
+            await result.current.addToCart(mockProduct.id, 1);
+        });
+        const itemId = result.current.items[0]!.id;
+
+        server.use(
+            http.patch(`${API_URL}/api/carrito/items/:id`, () =>
+                HttpResponse.json({ mensaje: 'Stock insuficiente' }, { status: 400 })
+            ),
+            http.delete(`${API_URL}/api/carrito/items/:id`, () =>
+                HttpResponse.json({ mensaje: 'Error al eliminar ítem' }, { status: 500 })
+            ),
+            http.delete(`${API_URL}/api/carrito`, () =>
+                HttpResponse.json({ mensaje: 'Error al vaciar carrito' }, { status: 500 })
+            )
+        );
+
+        await act(async () => {
+            const updErr = await result.current.updateQuantity(itemId, 10);
+            expect(updErr.success).toBe(false);
+        });
+
+        await act(async () => {
+            const remErr = await result.current.removeFromCart(itemId);
+            expect(remErr.success).toBe(false);
+        });
+        // Rollback optimista mantiene el ítem
+        expect(result.current.items).toHaveLength(1);
+
+        await act(async () => {
+            const clrErr = await result.current.clearCart();
+            expect(clrErr.success).toBe(false);
+        });
+    });
+
+    it('detecta expiración perezosa (410 GONE CARRITO_EXPIRADO), abre modal, permite renovar y restaurar', async () => {
+        seedCustomerSession();
+
+        const { result } = renderHook(() => useCartLogic(), { wrapper: createWrapper() });
+        await waitFor(() => expect(result.current.loading).toBe(false));
+
+        await act(async () => {
+            await result.current.addToCart(mockProduct.id, 2);
+        });
+
+        // Simular que el carrito expiró en el backend al intentar actualizar
+        server.use(
+            http.patch(`${API_URL}/api/carrito/items/:id`, () =>
+                HttpResponse.json(
+                    {
+                        mensaje: 'El carrito ha expirado por inactividad',
+                        codigo: 'CARRITO_EXPIRADO',
+                    },
+                    { status: 410 }
+                )
+            )
+        );
+
+        const itemId = result.current.items[0]!.id;
+        await act(async () => {
+            const res = await result.current.updateQuantity(itemId, 3);
+            expect(res.success).toBe(false);
+            if (!res.success) {
+                expect(res.isExpired).toBe(true);
+            }
+        });
+
+        expect(result.current.showExpiredModal).toBe(true);
+        expect(result.current.items).toHaveLength(0);
+        expect(result.current.segundosRestantes).toBe(0);
+
+        // Restaurar carrito con un ítem ajustado en itemsNoRestaurados
+        server.use(
+            http.post(`${API_URL}/api/carrito/restaurar`, () =>
+                HttpResponse.json({
+                    carrito: {
+                        id: 2,
+                        estado: 'ACTIVO',
+                        expiraAt: '2026-12-31T23:59:59',
+                        items: [
+                            {
+                                id: 201,
+                                productoId: mockProduct.id,
+                                nombreProducto: mockProduct.nombre,
+                                skuProducto: mockProduct.sku,
+                                cantidad: 1,
+                                precioUnitario: mockProduct.precioVenta,
+                                subtotal: mockProduct.precioVenta,
+                            },
+                        ],
+                        total: mockProduct.precioVenta,
+                        totalItems: 1,
+                        expiracion: {
+                            expiraAt: '2026-12-31T23:59:59',
+                            segundosRestantes: 900,
+                            ttlTotalSegundos: 1800,
+                            avisoSegundosAntes: 600,
+                            carritoAnteriorExpirado: false,
+                        },
+                    },
+                    itemsNoRestaurados: [
+                        {
+                            productoId: mockProduct.id,
+                            nombre: mockProduct.nombre,
+                            motivo: 'STOCK_PARCIAL',
+                            cantidadSolicitada: 2,
+                            cantidadRestaurada: 1,
+                        },
+                    ],
+                })
+            )
+        );
+
+        await act(async () => {
+            const restored = await result.current.restaurarCart();
+            expect(restored.success).toBe(true);
+        });
+
+        expect(result.current.showExpiredModal).toBe(false);
+        expect(result.current.cartCount).toBe(1);
+        expect(result.current.itemsNoRestaurados).toHaveLength(1);
+        expect(result.current.segundosRestantes).toBe(900);
+
+        // Renovar tiempo del carrito activo
+        await act(async () => {
+            const renewed = await result.current.renovarCart();
+            expect(renewed.success).toBe(true);
+        });
+        expect(result.current.segundosRestantes).toBe(1800);
+
+        // Cerrar modal manualmente y refrescar carrito
+        act(() => {
+            result.current.closeExpiredModal();
+        });
+        await act(async () => {
+            await result.current.refreshCart();
+        });
+    });
+
+    it('abre el modal si getCart reporta carritoAnteriorExpirado y maneja error en restaurarCart / renovarCart', async () => {
+        seedCustomerSession();
+
+        server.use(
+            http.get(`${API_URL}/api/carrito`, () =>
+                HttpResponse.json({
+                    id: 3,
+                    estado: 'ACTIVO',
+                    expiraAt: '2026-12-31T23:59:59',
+                    items: [],
+                    total: 0,
+                    totalItems: 0,
+                    expiracion: {
+                        expiraAt: '2026-12-31T23:59:59',
+                        segundosRestantes: 1800,
+                        ttlTotalSegundos: 1800,
+                        avisoSegundosAntes: 600,
+                        carritoAnteriorExpirado: true,
+                    },
+                })
+            ),
+            http.post(`${API_URL}/api/carrito/restaurar`, () =>
+                HttpResponse.json({ mensaje: 'Error al restaurar' }, { status: 500 })
+            ),
+            http.post(`${API_URL}/api/carrito/renovar`, () =>
+                HttpResponse.json({ mensaje: 'Carrito expirado' }, { status: 410 })
+            )
+        );
+
+        const { result } = renderHook(() => useCartLogic(), { wrapper: createWrapper() });
+
+        await waitFor(() => expect(result.current.showExpiredModal).toBe(true));
+
+        await act(async () => {
+            const restErr = await result.current.restaurarCart();
+            expect(restErr.success).toBe(false);
+        });
+
+        await act(async () => {
+            const renErr = await result.current.renovarCart();
+            expect(renErr.success).toBe(false);
         });
     });
 });

@@ -970,6 +970,37 @@ export const handlers = [
         return HttpResponse.json(clearDynamicCart());
     }),
 
+    http.post(`${API_BASE}/api/carrito/renovar`, () => {
+        const cart = getDynamicCart();
+        return HttpResponse.json({
+            ...cart,
+            expiracion: {
+                expiraAt: '2026-12-31T23:59:59',
+                segundosRestantes: 1800,
+                ttlTotalSegundos: 1800,
+                avisoSegundosAntes: 600,
+                carritoAnteriorExpirado: false,
+            },
+        });
+    }),
+
+    http.post(`${API_BASE}/api/carrito/restaurar`, () => {
+        const cart = getDynamicCart();
+        return HttpResponse.json({
+            carrito: {
+                ...cart,
+                expiracion: {
+                    expiraAt: '2026-12-31T23:59:59',
+                    segundosRestantes: 1800,
+                    ttlTotalSegundos: 1800,
+                    avisoSegundosAntes: 600,
+                    carritoAnteriorExpirado: false,
+                },
+            },
+            itemsNoRestaurados: [],
+        });
+    }),
+
     http.get(`${API_BASE}/api/envio/opciones`, ({ request }) => {
         const url = new URL(request.url);
         const subtotal = Number(url.searchParams.get('subtotal') ?? 0);
@@ -1099,6 +1130,30 @@ export const handlers = [
 
     http.post(`${API_BASE}/api/auth/logout-all`, () => {
         return new HttpResponse(null, { status: 204 });
+    }),
+
+    http.post(`${API_BASE}/api/auth/forgot-password`, async ({ request }) => {
+        const body = (await request.json().catch(() => ({}))) as { email?: string };
+        if (!body.email) {
+            return HttpResponse.json({ error: 'El email es obligatorio' }, { status: 400 });
+        }
+        return HttpResponse.json({
+            mensaje: 'Si el correo existe, recibirás instrucciones para recuperar tu contraseña.',
+        });
+    }),
+
+    http.post(`${API_BASE}/api/auth/reset-password`, async ({ request }) => {
+        const body = (await request.json().catch(() => ({}))) as {
+            token?: string;
+            password?: string;
+            confirmarPassword?: string;
+        };
+        if (!body.token || !body.password || body.password !== body.confirmarPassword) {
+            return HttpResponse.json({ error: 'Datos inválidos' }, { status: 400 });
+        }
+        return HttpResponse.json({
+            mensaje: 'Contraseña restablecida exitosamente.',
+        });
     }),
 
     http.get(`${API_BASE}/api/auth/usuarios`, () => {

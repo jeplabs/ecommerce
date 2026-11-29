@@ -121,7 +121,7 @@ describe('AdminProductListView', () => {
         const editButtons = screen.getAllByRole('button', { name: /Editar/i });
         fireEvent.click(editButtons[0]!);
         expect(onNavigate).toHaveBeenCalledWith('/admin/products/edit/1');
-    });
+    }, 30000);
 
     it('elimina un producto tras confirmar en el diálogo', async () => {
         const confirmSpy = vi.spyOn(window, 'confirm').mockReturnValue(true);

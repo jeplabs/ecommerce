@@ -3,6 +3,7 @@ import { MemoryRouter } from 'react-router-dom';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { AppProviders } from '@/app/providers/AppProviders';
+import { setAccessToken } from '@/lib/auth-token-store';
 import AdminBranchesView from './AdminBranchesView';
 import { mockAdminAuthTokenResponse } from '@/test/msw/fixtures/auth';
 import { resetDynamicBranches } from '@/test/msw/fixtures/branches-registry';
@@ -16,7 +17,7 @@ function renderWithProviders(ui: ReactNode) {
 }
 
 function seedAdminToken() {
-    localStorage.setItem('token', mockAdminAuthTokenResponse.token);
+    setAccessToken(mockAdminAuthTokenResponse.token);
     localStorage.setItem('rol', 'ROLE_ADMIN');
 }
 
