@@ -1,6 +1,6 @@
 [build]
   base = "frontend"
-  publish = "frontend/dist"
+  publish = "/dist"
   command = "pnpm install && pnpm build"
 
 [[redirects]]
