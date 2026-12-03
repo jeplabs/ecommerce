@@ -1,0 +1,103 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<configuration scan="false">
+
+    <!-- Lee el codigo de pais activo desde Spring (GT / CL) para etiquetar cada linea -->
+    <springProperty scope="context" name="PAIS" source="api.pais.codigo" defaultValue="DEFAULT"/>
+    <springProperty scope="context" name="LOG_DIR" source="api.logging.dir" defaultValue="logs"/>
+
+    <property name="CONSOLE_PATTERN"
+              value="%d{yyyy-MM-dd HH:mm:ss.SSS} %-5level [${PAIS}] [%thread] %logger{36} - %msg%n"/>
+
+    <property name="FILE_PATTERN"
+              value="%d{yyyy-MM-dd HH:mm:ss.SSS} %-5level [${PAIS}] [%thread] %logger{50} - %msg%n"/>
+
+    <!-- Appender principal de consola (12-Factor App: stdout) -->
+    <appender name="CONSOLE" class="ch.qos.logback.core.ConsoleAppender">
+        <encoder>
+            <pattern>${CONSOLE_PATTERN}</pattern>
+            <charset>UTF-8</charset>
+        </encoder>
+    </appender>
+
+    <!-- =================================================================== -->
+    <!-- Desarrollo + Guatemala (dev,gt): consola + archivo rotativo QPayPro -->
+    <!-- =================================================================== -->
+    <springProfile name="dev &amp; gt">
+        <appender name="QPAYPRO_FILE" class="ch.qos.logback.core.rolling.RollingFileAppender">
+            <file>${LOG_DIR}/pagos-qpaypro-gt.log</file>
+            <rollingPolicy class="ch.qos.logback.core.rolling.SizeAndTimeBasedRollingPolicy">
+                <fileNamePattern>${LOG_DIR}/pagos-qpaypro-gt.%d{yyyy-MM-dd}.%i.log.gz</fileNamePattern>
+                <maxFileSize>10MB</maxFileSize>
+                <maxHistory>7</maxHistory>
+                <totalSizeCap>50MB</totalSizeCap>
+            </rollingPolicy>
+            <encoder>
+                <pattern>${FILE_PATTERN}</pattern>
+                <charset>UTF-8</charset>
+            </encoder>
+        </appender>
+
+        <logger name="com.jeplabs.ecommerce.domain.pago.qpaypro" level="INFO" additivity="true">
+            <appender-ref ref="QPAYPRO_FILE"/>
+        </logger>
+        <logger name="com.jeplabs.ecommerce.controller.QPayProController" level="INFO" additivity="true">
+            <appender-ref ref="QPAYPRO_FILE"/>
+        </logger>
+        <logger name="com.jeplabs.ecommerce.domain.pago.webpay" level="WARN"/>
+    </springProfile>
+
+    <!-- =================================================================== -->
+    <!-- Desarrollo + Chile (dev,cl): consola + archivo rotativo Webpay Plus -->
+    <!-- =================================================================== -->
+    <springProfile name="dev &amp; cl">
+        <appender name="WEBPAY_FILE" class="ch.qos.logback.core.rolling.RollingFileAppender">
+            <file>${LOG_DIR}/pagos-webpay-cl.log</file>
+            <rollingPolicy class="ch.qos.logback.core.rolling.SizeAndTimeBasedRollingPolicy">
+                <fileNamePattern>${LOG_DIR}/pagos-webpay-cl.%d{yyyy-MM-dd}.%i.log.gz</fileNamePattern>
+                <maxFileSize>10MB</maxFileSize>
+                <maxHistory>7</maxHistory>
+                <totalSizeCap>50MB</totalSizeCap>
+            </rollingPolicy>
+            <encoder>
+                <pattern>${FILE_PATTERN}</pattern>
+                <charset>UTF-8</charset>
+            </encoder>
+        </appender>
+
+        <logger name="com.jeplabs.ecommerce.domain.pago.webpay" level="INFO" additivity="true">
+            <appender-ref ref="WEBPAY_FILE"/>
+        </logger>
+        <logger name="com.jeplabs.ecommerce.controller.WebpayController" level="INFO" additivity="true">
+            <appender-ref ref="WEBPAY_FILE"/>
+        </logger>
+        <logger name="com.jeplabs.ecommerce.domain.pago.qpaypro" level="WARN"/>
+    </springProfile>
+
+    <!-- =================================================================== -->
+    <!-- Produccion (prod,gt | prod,cl): solo STDOUT con etiqueta [GT]/[CL]  -->
+    <!-- =================================================================== -->
+    <springProfile name="prod">
+        <logger name="org.hibernate.SQL" level="WARN"/>
+        <logger name="org.hibernate.orm.jdbc.bind" level="WARN"/>
+        <logger name="org.springframework" level="WARN"/>
+        <logger name="com.jeplabs.ecommerce" level="INFO"/>
+
+        <root level="INFO">
+            <appender-ref ref="CONSOLE"/>
+        </root>
+    </springProfile>
+
+    <!-- =================================================================== -->
+    <!-- Desarrollo / Test / Perfil por defecto                              -->
+    <!-- =================================================================== -->
+    <springProfile name="!prod">
+        <logger name="org.hibernate.SQL" level="WARN"/>
+        <logger name="org.springframework.web" level="INFO"/>
+        <logger name="com.jeplabs.ecommerce" level="INFO"/>
+
+        <root level="INFO">
+            <appender-ref ref="CONSOLE"/>
+        </root>
+    </springProfile>
+
+</configuration>

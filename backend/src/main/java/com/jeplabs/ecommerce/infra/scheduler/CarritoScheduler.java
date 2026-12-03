@@ -7,6 +7,7 @@ import com.jeplabs.ecommerce.infra.email.EmailService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
@@ -18,6 +19,7 @@ import java.util.List;
 @Slf4j
 @Component
 @RequiredArgsConstructor
+@ConditionalOnProperty(name = "api.carrito.scheduler.enabled", havingValue = "true", matchIfMissing = true)
 public class CarritoScheduler {
 
     private final CarritoRepository carritoRepositorio;
@@ -34,22 +36,26 @@ public class CarritoScheduler {
     private long diasRetencionExpirados;
 
     @Scheduled(
-            fixedRateString = "${api.carrito.scheduler-intervalo}",
-            initialDelayString = "${api.carrito.scheduler-delay-inicial}"
+            fixedRateString = "${api.carrito.scheduler-intervalo:PT5M}",
+            initialDelayString = "${api.carrito.scheduler-delay-inicial:PT30S}"
     )
     @Transactional
     public void procesarCarritos() {
-        notificarCarritosProximosAExpirar();
-        marcarCarritosExpirados();
-        purgarCarritosAntiguos();
+        int notificados = notificarCarritosProximosAExpirar();
+        int expirados = marcarCarritosExpirados();
+        if (notificados > 0 || expirados > 0) {
+            log.info("CarritoScheduler: {} carritos notificados, {} carritos marcados como expirados",
+                    notificados, expirados);
+        }
     }
 
-    private void notificarCarritosProximosAExpirar() {
+    private int notificarCarritosProximosAExpirar() {
         LocalDateTime limite = LocalDateTime.now().plusMinutes(notificacionMinutosAntes);
 
         List<Carrito> carritosParaNotificar = carritoRepositorio
                 .findCarritosParaNotificar(limite);
 
+        int notificados = 0;
         for (Carrito carrito : carritosParaNotificar) {
             if (!carrito.getItems().isEmpty()) {
                 long minutosRestantes = Duration.between(
@@ -67,11 +73,13 @@ public class CarritoScheduler {
                 }
 
                 carrito.marcarNotificacionEnviada();
+                notificados++;
             }
         }
+        return notificados;
     }
 
-    private void marcarCarritosExpirados() {
+    private int marcarCarritosExpirados() {
         List<Carrito> carritosExpirados = carritoRepositorio
                 .findCarritosExpirados(LocalDateTime.now());
 
@@ -89,9 +97,16 @@ public class CarritoScheduler {
             // Expiración suave (soft-expire): conserva los items para permitir restauración posterior
             carrito.marcarComoExpirado();
         }
+        return carritosExpirados.size();
     }
 
-    private void purgarCarritosAntiguos() {
+    /**
+     * Purga física nocturna de carritos expirados/abandonados que superaron los días de retención.
+     * Separada de procesarCarritos() para evitar DELETE periódicos cada pocos minutos.
+     */
+    @Scheduled(cron = "${api.carrito.purge-cron:0 0 3 * * *}")
+    @Transactional
+    public void purgarCarritosAntiguos() {
         try {
             LocalDateTime limitePurga = LocalDateTime.now().minusDays(diasRetencionExpirados);
             int itemsEliminados = itemRepositorio.purgarItemsDeCarritosAntiguos(limitePurga);

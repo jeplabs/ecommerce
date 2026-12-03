@@ -3,6 +3,7 @@ package com.jeplabs.ecommerce.infra.email;
 import com.jeplabs.ecommerce.domain.banco.DatosRespuestaCuentaBancaria;
 import com.jeplabs.ecommerce.infra.config.MonedaFormatter;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.mail.javamail.JavaMailSender;
 import org.springframework.mail.javamail.MimeMessageHelper;
@@ -15,6 +16,7 @@ import jakarta.mail.internet.MimeMessage;
 import java.math.BigDecimal;
 import java.util.List;
 
+@Slf4j
 @Service
 @RequiredArgsConstructor
 public class EmailService {
@@ -81,7 +83,7 @@ public class EmailService {
     // Método privado reutilizable para enviar cualquier email
     private void enviar(String destino, String asunto, String contenido) {
         try {
-            System.out.println("Intentando enviar email a: " + destino); // ← log temporal
+            log.debug("Enviando email (asunto='{}')", asunto);
             MimeMessage mensaje = mailSender.createMimeMessage();
             MimeMessageHelper helper = new MimeMessageHelper(mensaje, true, "UTF-8");
             helper.setFrom(emailOrigen);
@@ -89,11 +91,10 @@ public class EmailService {
             helper.setSubject(asunto);
             helper.setText(contenido, true); // true = HTML
             mailSender.send(mensaje);
-            System.out.println("Email enviado exitosamente a: " + destino); // ← log temporal
+            log.debug("Email enviado exitosamente (asunto='{}')", asunto);
         } catch (MessagingException e) {
             // Log del error sin interrumpir el flujo principal
-            System.err.println("Error enviando email a " + destino + ": " + e.getMessage());
-            e.printStackTrace(); // ← para ver el error completo
+            log.error("Error enviando email (asunto='{}'): {}", asunto, e.getMessage(), e);
         }
     }
 

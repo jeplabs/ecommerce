@@ -19,6 +19,9 @@ import com.jeplabs.ecommerce.domain.banco.CuentaBancariaRepository;
 import com.jeplabs.ecommerce.domain.pago.MetodoPago;
 import com.jeplabs.ecommerce.domain.pago.MetodoPagoService;
 import com.jeplabs.ecommerce.domain.pago.TipoMetodoPago;
+import com.jeplabs.ecommerce.domain.pago.qpaypro.EstadoQPayPro;
+import com.jeplabs.ecommerce.domain.pago.qpaypro.QPayProTransaccion;
+import com.jeplabs.ecommerce.domain.pago.qpaypro.QPayProTransaccionRepository;
 import com.jeplabs.ecommerce.infra.storage.ArchivoValidator;
 import com.jeplabs.ecommerce.infra.storage.StorageService;
 import org.junit.jupiter.api.*;
@@ -56,6 +59,7 @@ class OrdenServiceTest {
     @Mock private CuentaBancariaRepository cuentaBancariaRepositorio;
     @Mock private StorageService storageService;
     @Mock private ArchivoValidator archivoValidator;
+    @Mock private QPayProTransaccionRepository qpayproTransaccionRepositorio;
 
     @InjectMocks
     private OrdenService ordenService;
@@ -578,6 +582,59 @@ class OrdenServiceTest {
             assertThatThrownBy(() ->
                     ordenService.cancelarMiOrden("usuario@test.com", 1L))
                     .isInstanceOf(EstadoInvalidoException.class);
+        }
+    }
+
+    @Nested
+    @DisplayName("expiracionAutomatica() - Expiración por Scheduler")
+    class ExpiracionAutomaticaTests {
+
+        @Test
+        @DisplayName("Debe cancelar la orden, devolver stock y anular transacciones QPayPro PENDIENTE")
+        void expirar_conQPayProPendiente_debeMarcarComoAnulada() {
+            Orden orden = new Orden(usuario, direccion, servicioEnvio,
+                    FormaPagoEnvio.EN_LINEA, "TARJETA_QPAYPRO", new BigDecimal("45.00"),
+                    null, new BigDecimal("2799.00"), new BigDecimal("299.89"));
+            org.springframework.test.util.ReflectionTestUtils.setField(orden, "id", 10L);
+
+            OrdenItem ordenItem = new OrdenItem(orden, producto, 2,
+                    new BigDecimal("2799.00"), new BigDecimal("2499.11"),
+                    new BigDecimal("299.89"));
+            orden.getItems().add(ordenItem);
+
+            QPayProTransaccion txPendiente = new QPayProTransaccion(orden, new BigDecimal("2844.00"), 1);
+
+            when(ordenRepositorio.findById(10L)).thenReturn(Optional.of(orden));
+            when(productoRepositorio.findById(1L)).thenReturn(Optional.of(producto));
+            when(qpayproTransaccionRepositorio.findAllByOrdenIdAndEstado(10L, EstadoQPayPro.PENDIENTE))
+                    .thenReturn(List.of(txPendiente));
+
+            ordenService.expiracionAutomatica(10L);
+
+            assertThat(orden.getEstado()).isEqualTo(EstadoOrden.CANCELADA);
+            assertThat(txPendiente.getEstado()).isEqualTo(EstadoQPayPro.ANULADA);
+            verify(producto).devolverStock(2);
+            verify(qpayproTransaccionRepositorio).saveAll(List.of(txPendiente));
+            verify(ordenRepositorio).save(orden);
+        }
+
+        @Test
+        @DisplayName("Debe cancelar y devolver stock normalmente cuando no existen transacciones QPayPro pendientes")
+        void expirar_sinQPayProPendiente_noDebeLlamarSaveAll() {
+            Orden orden = new Orden(usuario, direccion, servicioEnvio,
+                    FormaPagoEnvio.EN_LINEA, "TRANSFERENCIA", new BigDecimal("45.00"),
+                    null, new BigDecimal("2799.00"), new BigDecimal("299.89"));
+            org.springframework.test.util.ReflectionTestUtils.setField(orden, "id", 11L);
+
+            when(ordenRepositorio.findById(11L)).thenReturn(Optional.of(orden));
+            when(qpayproTransaccionRepositorio.findAllByOrdenIdAndEstado(11L, EstadoQPayPro.PENDIENTE))
+                    .thenReturn(List.of());
+
+            ordenService.expiracionAutomatica(11L);
+
+            assertThat(orden.getEstado()).isEqualTo(EstadoOrden.CANCELADA);
+            verify(qpayproTransaccionRepositorio, never()).saveAll(any());
+            verify(ordenRepositorio).save(orden);
         }
     }
 

@@ -11,6 +11,7 @@ import com.jeplabs.ecommerce.infra.config.WebpayConfig;
 import com.jeplabs.ecommerce.infra.email.EmailService;
 import com.jeplabs.ecommerce.infra.exceptions.OrdenNoEncontradaException;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
@@ -22,6 +23,7 @@ import java.time.LocalDateTime;
 import java.util.List;
 import java.util.UUID;
 
+@Slf4j
 @Service
 @RequiredArgsConstructor
 public class WebpayService {
@@ -191,7 +193,7 @@ public class WebpayService {
                         procesarRechazada(transaccion, response.getResponseCode());
                     }
                 } catch (Exception e) {
-                    System.err.println("Error en webhook Webpay: " + e.getMessage());
+                    log.error("Error procesando webhook Webpay: {}", e.getMessage(), e);
                 }
             }
         });

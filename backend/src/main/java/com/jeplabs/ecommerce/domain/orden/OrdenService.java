@@ -11,6 +11,9 @@ import com.jeplabs.ecommerce.domain.envio.ServicioEnvioRepository;
 import com.jeplabs.ecommerce.domain.pago.MetodoPago;
 import com.jeplabs.ecommerce.domain.pago.MetodoPagoService;
 import com.jeplabs.ecommerce.domain.pago.TipoMetodoPago;
+import com.jeplabs.ecommerce.domain.pago.qpaypro.EstadoQPayPro;
+import com.jeplabs.ecommerce.domain.pago.qpaypro.QPayProTransaccion;
+import com.jeplabs.ecommerce.domain.pago.qpaypro.QPayProTransaccionRepository;
 import com.jeplabs.ecommerce.domain.producto.Producto;
 import com.jeplabs.ecommerce.domain.producto.ProductoRepository;
 import com.jeplabs.ecommerce.domain.sucursal.Sucursal;
@@ -61,6 +64,7 @@ public class OrdenService {
     private final StorageService storageService;
     private final ArchivoValidator archivoValidator;
     private final MetodoPagoService metodoPagoService;
+    private final QPayProTransaccionRepository qpayproTransaccionRepositorio;
 
     @Autowired(required = false)
     private MonedaConfig monedaConfig;
@@ -278,6 +282,7 @@ public class OrdenService {
         if (orden.getEstado() == EstadoOrden.PENDIENTE) {
             orden.cancelar(); // Pasa a CANCELADA
             devolverStock(orden);
+            anularTransaccionesQPayProPendientes(orden.getId());
         } else if (orden.getEstado() == EstadoOrden.CONFIRMADA) {
             // Caso 3: Orden ya pagada. Pasa a ANULADO en espera de que Admin apruebe reembolso.
             // NO se devuelve el stock inmediatamente.
@@ -342,6 +347,7 @@ public class OrdenService {
             if (orden.getEstado() == EstadoOrden.PENDIENTE) {
                 orden.cancelar();
                 devolverStock(orden);
+                anularTransaccionesQPayProPendientes(orden.getId());
             } else {
                 throw new com.jeplabs.ecommerce.infra.exceptions.EstadoInvalidoException(orden.getEstado().name(), "CANCELADA");
             }
@@ -369,7 +375,17 @@ public class OrdenService {
         Orden orden = buscarOrden(ordenId); // Buscamos la orden fresca con la sesión activa
         orden.cancelar();        // PENDIENTE -> CANCELADA
         devolverStock(orden);    // Devuelve los productos al inventario
+        anularTransaccionesQPayProPendientes(orden.getId());
         ordenRepositorio.save(orden);
+    }
+
+    private void anularTransaccionesQPayProPendientes(Long ordenId) {
+        List<QPayProTransaccion> pendientes = qpayproTransaccionRepositorio
+                .findAllByOrdenIdAndEstado(ordenId, EstadoQPayPro.PENDIENTE);
+        if (pendientes != null && !pendientes.isEmpty()) {
+            pendientes.forEach(QPayProTransaccion::marcarComoAnulada);
+            qpayproTransaccionRepositorio.saveAll(pendientes);
+        }
     }
 
     private void devolverStock(Orden orden) {

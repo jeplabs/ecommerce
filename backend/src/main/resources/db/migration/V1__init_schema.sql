@@ -192,6 +192,9 @@ CREATE TABLE carritos (
     actualizado_at          TIMESTAMP NOT NULL DEFAULT NOW()
 );
 
+CREATE INDEX idx_carritos_estado_expira_at ON carritos(estado, expira_at);
+CREATE INDEX idx_carritos_estado_actualizado_at ON carritos(estado, actualizado_at);
+
 CREATE TABLE carrito_items (
     id              BIGSERIAL PRIMARY KEY,
     carrito_id      BIGINT NOT NULL REFERENCES carritos(id),
@@ -239,6 +242,8 @@ CREATE TABLE ordenes (
     actualizado_at          TIMESTAMP NOT NULL DEFAULT NOW()
 );
 
+CREATE INDEX idx_ordenes_estado_creado_at ON ordenes(estado, creado_at);
+
 CREATE TABLE orden_items (
     id              BIGSERIAL PRIMARY KEY,
     orden_id        BIGINT NOT NULL REFERENCES ordenes(id),
@@ -275,6 +280,8 @@ CREATE TABLE webpay_transacciones (
     actualizado_at      TIMESTAMP NOT NULL DEFAULT NOW()
 );
 
+CREATE INDEX idx_webpay_transacciones_estado_creado_at ON webpay_transacciones(estado, creado_at);
+
 CREATE TABLE qpaypro_transacciones (
     id                  BIGSERIAL PRIMARY KEY,
     orden_id            BIGINT NOT NULL,
@@ -291,6 +298,8 @@ CREATE TABLE qpaypro_transacciones (
     actualizado_at      TIMESTAMP,
     CONSTRAINT fk_qpaypro_orden FOREIGN KEY (orden_id) REFERENCES ordenes(id) ON DELETE CASCADE
 );
+
+CREATE INDEX idx_qpaypro_transacciones_orden_estado ON qpaypro_transacciones(orden_id, estado);
 
 -- -----------------------------------------------------------------------------
 -- 5. Contenido Visual y Búsqueda (Banners y Sinónimos)

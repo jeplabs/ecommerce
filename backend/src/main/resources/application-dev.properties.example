@@ -37,7 +37,9 @@ api.cors.allowed-origins=${CORS_ALLOWED_ORIGINS:http://localhost:5173,http://127
 # Tiempo de expiración del token de restablecimiento de contraseña en minutos
 api.security.reset-token-expiracion-minutos=30
 
-# spring.jpa.show-sql=false
+# Depuracion puntual de SQL (via SLF4J/Logback; nunca activar spring.jpa.show-sql=true)
+# logging.level.org.hibernate.SQL=DEBUG
+# logging.level.org.hibernate.orm.jdbc.bind=TRACE
 
 # Minutos que dura el bloqueo por intentos fallidos
 api.security.lockout-minutes=2
@@ -52,11 +54,15 @@ spring.mail.properties.mail.smtp.starttls.enable=true
 spring.mail.properties.mail.smtp.starttls.required=true
 spring.mail.default-encoding=UTF-8
 
-# Carrito
+# Carrito (ver docs/Guia-Schedulers-y-Logging-Multipais.md para ajustar tiempos en pruebas)
+api.carrito.scheduler.enabled=true
 api.carrito.expiracion-minutos=30
 api.carrito.notificacion-minutos-antes=10
-api.carrito.scheduler-intervalo=PT2M
+# Formato ISO-8601 (ej. PT30S, PT2M, PT5M). Recomendado <= mitad de notificacion-minutos-antes
+api.carrito.scheduler-intervalo=PT5M
 api.carrito.scheduler-delay-inicial=PT30S
+# Purga fisica nocturna (cron: seg min hora dia mes diaSemana) -> 03:00 AM diario
+api.carrito.purge-cron=0 0 3 * * *
 api.carrito.dias-retencion-expirados=30
 
 # Orden (Scheduler de expiración)
@@ -113,8 +119,9 @@ api.webpay.return-url=http://localhost:5173/checkout/webpay/retorno
 api.webpay.webhook-secret=SECRET_WEBHOOK
 
 # Webpay Plus - Scheduler de Reconciliación
-# Habilita o deshabilita la tarea automática (true por defecto)
-api.webpay.scheduler.enabled=true
+# Se define automaticamente por perfil de pais (application-gt.properties=false, application-cl.properties=true)
+# Descomentar solo si necesitas forzar un valor en local:
+# api.webpay.scheduler.enabled=true
 
 # Cada cuánto tiempo se ejecuta la revisión (cada 15 minutos)
 api.webpay.scheduler.intervalo=PT15M

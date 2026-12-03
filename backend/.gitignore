@@ -26,6 +26,9 @@ src/main/resources/application-prod.properties
 # Por si alguien crea un .env por error
 .env
 
+# Logs locales generados en perfil dev
+logs/
+
 ### NetBeans ###
 /nbproject/private/
 /nbbuild/
