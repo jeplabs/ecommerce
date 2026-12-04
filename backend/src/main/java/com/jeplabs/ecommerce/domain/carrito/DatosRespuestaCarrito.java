@@ -34,4 +34,16 @@ public record DatosRespuestaCarrito(
                 expiracion
         );
     }
+
+    public static DatosRespuestaCarrito vacio(DatosExpiracionCarrito expiracion) {
+        return new DatosRespuestaCarrito(
+                null,
+                EstadoCarrito.ACTIVO,
+                null,
+                List.of(),
+                BigDecimal.ZERO,
+                0,
+                expiracion
+        );
+    }
 }

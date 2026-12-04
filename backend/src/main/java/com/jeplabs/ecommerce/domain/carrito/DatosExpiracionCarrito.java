@@ -18,4 +18,17 @@ public record DatosExpiracionCarrito(
                 carritoAnteriorExpirado
         );
     }
+
+    public static DatosExpiracionCarrito sinCarritoActivo(
+            long expiracionMinutos,
+            long notificacionMinutosAntes,
+            boolean carritoAnteriorExpirado) {
+        return new DatosExpiracionCarrito(
+                null,
+                0L,
+                expiracionMinutos * 60L,
+                notificacionMinutosAntes * 60L,
+                carritoAnteriorExpirado
+        );
+    }
 }

@@ -83,7 +83,12 @@ public class CarritoScheduler {
         List<Carrito> carritosExpirados = carritoRepositorio
                 .findCarritosExpirados(LocalDateTime.now());
 
+        int expirados = 0;
         for (Carrito carrito : carritosExpirados) {
+            if (carrito.getItems().isEmpty()) {
+                continue;
+            }
+
             try {
                 emailService.enviarEmailCarritoVaciado(
                         carrito.getUsuario().getEmail(),
@@ -96,24 +101,27 @@ public class CarritoScheduler {
 
             // Expiración suave (soft-expire): conserva los items para permitir restauración posterior
             carrito.marcarComoExpirado();
+            expirados++;
         }
-        return carritosExpirados.size();
+        return expirados;
     }
 
     /**
-     * Purga física nocturna de carritos expirados/abandonados que superaron los días de retención.
-     * Separada de procesarCarritos() para evitar DELETE periódicos cada pocos minutos.
+     * Purga física nocturna de carritos expirados/abandonados que superaron los días de retención,
+     * además de limpiar silenciosamente carritos ACTIVO vacíos vencidos (ej. vaciados manualmente).
      */
     @Scheduled(cron = "${api.carrito.purge-cron:0 0 3 * * *}")
     @Transactional
     public void purgarCarritosAntiguos() {
         try {
-            LocalDateTime limitePurga = LocalDateTime.now().minusDays(diasRetencionExpirados);
+            LocalDateTime ahora = LocalDateTime.now();
+            LocalDateTime limitePurga = ahora.minusDays(diasRetencionExpirados);
             int itemsEliminados = itemRepositorio.purgarItemsDeCarritosAntiguos(limitePurga);
             int carritosEliminados = carritoRepositorio.purgarCarritosAntiguos(limitePurga);
-            if (carritosEliminados > 0 || itemsEliminados > 0) {
-                log.info("Purga de carritos completada: {} carritos y {} items eliminados físicamente",
-                        carritosEliminados, itemsEliminados);
+            int activosVaciosEliminados = carritoRepositorio.purgarCarritosActivosVaciosExpirados(ahora);
+            if (carritosEliminados > 0 || itemsEliminados > 0 || activosVaciosEliminados > 0) {
+                log.info("Purga de carritos completada: {} carritos históricos, {} items y {} carritos vacíos expirados eliminados",
+                        carritosEliminados, itemsEliminados, activosVaciosEliminados);
             }
         } catch (Exception e) {
             log.error("Error durante la purga de carritos antiguos", e);

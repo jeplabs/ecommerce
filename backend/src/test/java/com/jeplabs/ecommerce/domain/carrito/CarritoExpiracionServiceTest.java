@@ -22,6 +22,7 @@ import org.springframework.test.util.ReflectionTestUtils;
 
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
+import java.util.List;
 import java.util.Optional;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -70,8 +71,32 @@ class CarritoExpiracionServiceTest {
     class LazyExpirationTests {
 
         @Test
-        @DisplayName("Carrito vigente retorna sin marcar expirado y con carritoAnteriorExpirado=false")
+        @DisplayName("Sin carrito activo retorna carrito vacío virtual sin insertar fila en BD")
+        void verCarrito_SinCarritoActivo_RetornaVacioSinPersistir() {
+            when(carritoRepositorio.findByUsuarioIdAndEstado(1L, EstadoCarrito.ACTIVO))
+                    .thenReturn(Optional.empty());
+            when(carritoRepositorio.findCarritosExpiradosConItems(eq(1L), any()))
+                    .thenReturn(List.of());
+
+            DatosRespuestaCarrito res = carritoService.verOCrearCarrito("test@ecommerce.com");
+
+            assertThat(res.id()).isNull();
+            assertThat(res.items()).isEmpty();
+            assertThat(res.estado()).isEqualTo(EstadoCarrito.ACTIVO);
+            assertThat(res.expiracion().segundosRestantes()).isZero();
+            assertThat(res.expiracion().carritoAnteriorExpirado()).isFalse();
+            verify(carritoRepositorio, never()).save(any(Carrito.class));
+        }
+
+        @Test
+        @DisplayName("Carrito vigente con ítems retorna sin marcar expirado y con carritoAnteriorExpirado=false")
         void verCarrito_CuandoEstaVigente_RetornaNormal() {
+            Producto prod = mock(Producto.class);
+            when(prod.getId()).thenReturn(1L);
+            when(prod.getNombre()).thenReturn("Producto Demo");
+            when(prod.getSku()).thenReturn("SKU-1");
+            carritoVigente.getItems().add(new CarritoItem(carritoVigente, prod, 1, new BigDecimal("50.00")));
+
             when(carritoRepositorio.findByUsuarioIdAndEstado(1L, EstadoCarrito.ACTIVO))
                     .thenReturn(Optional.of(carritoVigente));
 
@@ -85,23 +110,43 @@ class CarritoExpiracionServiceTest {
         }
 
         @Test
-        @DisplayName("Carrito expirado es marcado como EXPIRADO y genera nuevo carrito activo con señal carritoAnteriorExpirado=true")
+        @DisplayName("Carrito expirado con ítems es marcado como EXPIRADO y retorna vacío virtual con señal carritoAnteriorExpirado=true")
         void verCarrito_CuandoExpiro_GeneraNuevoYMarcaViejoExpirado() {
+            Producto prod = mock(Producto.class);
+            when(prod.getId()).thenReturn(1L);
+            when(prod.getNombre()).thenReturn("Producto Demo");
+            when(prod.getSku()).thenReturn("SKU-1");
+            carritoExpirado.getItems().add(new CarritoItem(carritoExpirado, prod, 1, new BigDecimal("50.00")));
+
             when(carritoRepositorio.findByUsuarioIdAndEstado(1L, EstadoCarrito.ACTIVO))
                     .thenReturn(Optional.of(carritoExpirado));
-
-            when(carritoRepositorio.save(any(Carrito.class))).thenAnswer(invocation -> {
-                Carrito c = invocation.getArgument(0);
-                ReflectionTestUtils.setField(c, "id", c.getEstado() == EstadoCarrito.EXPIRADO ? 10L : 11L);
-                return c;
-            });
+            when(carritoRepositorio.save(carritoExpirado)).thenReturn(carritoExpirado);
 
             DatosRespuestaCarrito res = carritoService.verOCrearCarrito("test@ecommerce.com");
 
             assertThat(carritoExpirado.getEstado()).isEqualTo(EstadoCarrito.EXPIRADO);
+            assertThat(res.id()).isNull();
             assertThat(res.expiracion().carritoAnteriorExpirado()).isTrue();
-            assertThat(res.expiracion().segundosRestantes()).isGreaterThan(0);
+            assertThat(res.expiracion().segundosRestantes()).isZero();
             assertThat(res.estado()).isEqualTo(EstadoCarrito.ACTIVO);
+            verify(carritoRepositorio, times(1)).save(carritoExpirado);
+        }
+
+        @Test
+        @DisplayName("Carrito expirado VACÍO se elimina silenciosamente sin marcar EXPIRADO ni disparar carritoAnteriorExpirado")
+        void verCarrito_CuandoExpiroPeroEstabaVacio_EliminaSinMarcarExpirado() {
+            when(carritoRepositorio.findByUsuarioIdAndEstado(1L, EstadoCarrito.ACTIVO))
+                    .thenReturn(Optional.of(carritoExpirado));
+            when(carritoRepositorio.findCarritosExpiradosConItems(eq(1L), any()))
+                    .thenReturn(List.of());
+
+            DatosRespuestaCarrito res = carritoService.verOCrearCarrito("test@ecommerce.com");
+
+            assertThat(carritoExpirado.getEstado()).isEqualTo(EstadoCarrito.ACTIVO);
+            assertThat(res.id()).isNull();
+            assertThat(res.expiracion().carritoAnteriorExpirado()).isFalse();
+            verify(carritoRepositorio).delete(carritoExpirado);
+            verify(carritoRepositorio, never()).save(any(Carrito.class));
         }
     }
 
@@ -193,8 +238,8 @@ class CarritoExpiracionServiceTest {
             carritoExpirado.getItems().add(itemExpirado);
             carritoExpirado.marcarComoExpirado();
 
-            when(carritoRepositorio.findFirstByUsuarioIdAndEstadoOrderByActualizadoAtDesc(1L, EstadoCarrito.EXPIRADO))
-                    .thenReturn(Optional.of(carritoExpirado));
+            when(carritoRepositorio.findCarritosExpiradosConItems(eq(1L), any()))
+                    .thenReturn(List.of(carritoExpirado));
 
             when(carritoRepositorio.findByUsuarioIdAndEstado(1L, EstadoCarrito.ACTIVO))
                     .thenReturn(Optional.of(carritoVigente));
@@ -224,8 +269,8 @@ class CarritoExpiracionServiceTest {
             carritoExpirado.getItems().add(itemExpirado);
             carritoExpirado.marcarComoExpirado();
 
-            when(carritoRepositorio.findFirstByUsuarioIdAndEstadoOrderByActualizadoAtDesc(1L, EstadoCarrito.EXPIRADO))
-                    .thenReturn(Optional.of(carritoExpirado));
+            when(carritoRepositorio.findCarritosExpiradosConItems(eq(1L), any()))
+                    .thenReturn(List.of(carritoExpirado));
 
             when(carritoRepositorio.findByUsuarioIdAndEstado(1L, EstadoCarrito.ACTIVO))
                     .thenReturn(Optional.of(carritoVigente));

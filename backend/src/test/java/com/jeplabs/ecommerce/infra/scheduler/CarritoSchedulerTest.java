@@ -65,6 +65,7 @@ class CarritoSchedulerTest {
             when(carritoPorExpirar.getUsuario()).thenReturn(usuario);
 
             Carrito carritoExpirado = mock(Carrito.class);
+            when(carritoExpirado.getItems()).thenReturn(List.of(mock(CarritoItem.class)));
             when(carritoExpirado.getUsuario()).thenReturn(usuario);
 
             when(carritoRepositorio.findCarritosParaNotificar(any(LocalDateTime.class)))
@@ -98,6 +99,23 @@ class CarritoSchedulerTest {
             verify(itemRepositorio, never()).purgarItemsDeCarritosAntiguos(any());
             verify(carritoRepositorio, never()).purgarCarritosAntiguos(any());
         }
+
+        @Test
+        @DisplayName("Nunca debe enviar email ni marcar EXPIRADO un carrito sin ítems")
+        void debeIgnorarCarritoExpiradoSinItems() {
+            Carrito carritoExpiradoVacio = mock(Carrito.class);
+            when(carritoExpiradoVacio.getItems()).thenReturn(List.of());
+
+            when(carritoRepositorio.findCarritosParaNotificar(any(LocalDateTime.class)))
+                    .thenReturn(List.of());
+            when(carritoRepositorio.findCarritosExpirados(any(LocalDateTime.class)))
+                    .thenReturn(List.of(carritoExpiradoVacio));
+
+            carritoScheduler.procesarCarritos();
+
+            verifyNoInteractions(emailService);
+            verify(carritoExpiradoVacio, never()).marcarComoExpirado();
+        }
     }
 
     @Nested
@@ -105,16 +123,18 @@ class CarritoSchedulerTest {
     class PurgarCarritosTests {
 
         @Test
-        @DisplayName("Debe purgar primero los ítems y luego los carritos respetando integridad referencial")
+        @DisplayName("Debe purgar primero los ítems, luego carritos históricos y finalmente vacíos expirados")
         void debePurgarItemsAntesQueCarritos() {
             when(itemRepositorio.purgarItemsDeCarritosAntiguos(any(LocalDateTime.class))).thenReturn(12);
             when(carritoRepositorio.purgarCarritosAntiguos(any(LocalDateTime.class))).thenReturn(4);
+            when(carritoRepositorio.purgarCarritosActivosVaciosExpirados(any(LocalDateTime.class))).thenReturn(2);
 
             carritoScheduler.purgarCarritosAntiguos();
 
             InOrder orden = inOrder(itemRepositorio, carritoRepositorio);
             orden.verify(itemRepositorio).purgarItemsDeCarritosAntiguos(any(LocalDateTime.class));
             orden.verify(carritoRepositorio).purgarCarritosAntiguos(any(LocalDateTime.class));
+            orden.verify(carritoRepositorio).purgarCarritosActivosVaciosExpirados(any(LocalDateTime.class));
         }
     }
 }

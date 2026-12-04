@@ -12,6 +12,7 @@ import com.jeplabs.ecommerce.infra.exceptions.ProductoNoDisponibleException;
 import com.jeplabs.ecommerce.infra.exceptions.StockInsuficienteException;
 import lombok.RequiredArgsConstructor;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.data.domain.PageRequest;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -37,12 +38,17 @@ public class CarritoService {
 
     private record ResultadoCarrito(Carrito carrito, boolean carritoAnteriorExpirado) {}
 
-    // Ver carrito activo del usuario, si no existe o expiró lo crea automáticamente
+    // Ver carrito activo del usuario sin crear filas vacías en BD (creación perezosa al agregar el primer ítem)
     @Transactional
     public DatosRespuestaCarrito verOCrearCarrito(String email) {
         Usuario usuario = buscarUsuario(email);
-        ResultadoCarrito resultado = obtenerOCrearCarritoVigente(usuario);
-        return mapearRespuesta(resultado.carrito(), resultado.carritoAnteriorExpirado());
+        return carritoRepositorio
+                .findByUsuarioIdAndEstado(usuario.getId(), EstadoCarrito.ACTIVO)
+                .map(carrito -> resolverCarritoExistenteEnLectura(usuario, carrito))
+                .orElseGet(() -> DatosRespuestaCarrito.vacio(DatosExpiracionCarrito.sinCarritoActivo(
+                        expiracionMinutos,
+                        notificacionMinutosAntes,
+                        tieneCarritoExpiradoConItems(usuario.getId()))));
     }
 
     // Agregar producto al carrito (crea uno nuevo si el previo expiró)
@@ -128,7 +134,9 @@ public class CarritoService {
         Usuario usuario = buscarUsuario(email);
 
         Carrito carritoExpirado = carritoRepositorio
-                .findFirstByUsuarioIdAndEstadoOrderByActualizadoAtDesc(usuario.getId(), EstadoCarrito.EXPIRADO)
+                .findCarritosExpiradosConItems(usuario.getId(), PageRequest.of(0, 1))
+                .stream()
+                .findFirst()
                 .orElseThrow(() -> new IllegalArgumentException("No hay ningún carrito expirado para restaurar"));
 
         ResultadoCarrito resultadoActivo = obtenerOCrearCarritoVigente(usuario);
@@ -228,11 +236,48 @@ public class CarritoService {
                 .orElseThrow(() -> new IllegalArgumentException("Usuario no encontrado"));
     }
 
+    private DatosRespuestaCarrito resolverCarritoExistenteEnLectura(Usuario usuario, Carrito carrito) {
+        boolean tieneItems = carrito.getItems() != null && !carrito.getItems().isEmpty();
+
+        if (!carrito.estaExpirado()) {
+            if (!tieneItems) {
+                DatosExpiracionCarrito expiracion = DatosExpiracionCarrito.sinCarritoActivo(
+                        expiracionMinutos,
+                        notificacionMinutosAntes,
+                        tieneCarritoExpiradoConItems(usuario.getId()));
+                return new DatosRespuestaCarrito(carrito, expiracion);
+            }
+            return mapearRespuesta(carrito, false);
+        }
+
+        if (!tieneItems) {
+            // Un carrito vacío vencido (ej. vaciado manualmente) se limpia sin marcarlo EXPIRADO
+            // ni activar la señal carritoAnteriorExpirado.
+            carritoRepositorio.delete(carrito);
+            return DatosRespuestaCarrito.vacio(DatosExpiracionCarrito.sinCarritoActivo(
+                    expiracionMinutos,
+                    notificacionMinutosAntes,
+                    tieneCarritoExpiradoConItems(usuario.getId())));
+        }
+
+        // Expiración perezosa de un carrito real con ítems: conserva EXPIRADO para restauración
+        carrito.marcarComoExpirado();
+        carritoRepositorio.save(carrito);
+        return DatosRespuestaCarrito.vacio(DatosExpiracionCarrito.sinCarritoActivo(
+                expiracionMinutos, notificacionMinutosAntes, true));
+    }
+
     private ResultadoCarrito obtenerOCrearCarritoVigente(Usuario usuario) {
         return carritoRepositorio
                 .findByUsuarioIdAndEstado(usuario.getId(), EstadoCarrito.ACTIVO)
                 .map(c -> {
                     if (!c.estaExpirado()) {
+                        return new ResultadoCarrito(c, false);
+                    }
+                    boolean tieneItems = c.getItems() != null && !c.getItems().isEmpty();
+                    if (!tieneItems) {
+                        // Reutiliza el carrito vacío vencido renovando su expiración sin crear filas basura
+                        c.renovarExpiracion(expiracionMinutos);
                         return new ResultadoCarrito(c, false);
                     }
                     c.marcarComoExpirado();
@@ -242,13 +287,14 @@ public class CarritoService {
                 })
                 .orElseGet(() -> {
                     Carrito nuevo = crearNuevoCarrito(usuario);
-                    boolean tieneCarritoExpiradoConItems = carritoRepositorio
-                            .findFirstByUsuarioIdAndEstadoOrderByActualizadoAtDesc(
-                                    usuario.getId(), EstadoCarrito.EXPIRADO)
-                            .map(c -> c.getItems() != null && !c.getItems().isEmpty())
-                            .orElse(false);
-                    return new ResultadoCarrito(nuevo, tieneCarritoExpiradoConItems);
+                    return new ResultadoCarrito(nuevo, tieneCarritoExpiradoConItems(usuario.getId()));
                 });
+    }
+
+    private boolean tieneCarritoExpiradoConItems(Long usuarioId) {
+        return !carritoRepositorio
+                .findCarritosExpiradosConItems(usuarioId, PageRequest.of(0, 1))
+                .isEmpty();
     }
 
     private Carrito crearNuevoCarrito(Usuario usuario) {

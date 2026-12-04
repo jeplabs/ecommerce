@@ -20,6 +20,7 @@ import org.mockito.quality.Strictness;
 import org.springframework.test.util.ReflectionTestUtils;
 
 import java.math.BigDecimal;
+import java.util.List;
 import java.util.Optional;
 
 import static org.assertj.core.api.Assertions.*;
@@ -293,7 +294,7 @@ class CarritoServiceTest {
     class DeteccionCarritoExpiradoPrevioTests {
 
         @Test
-        @DisplayName("verOCrearCarrito marca carritoAnteriorExpirado=true cuando existe carrito EXPIRADO con items")
+        @DisplayName("verOCrearCarrito marca carritoAnteriorExpirado=true sin crear fila en BD cuando existe carrito EXPIRADO con items")
         void verOCrearCarrito_sinActivoPeroConExpiradoConItems_debeMarcarCarritoAnteriorExpiradoTrue() {
             Carrito carritoExpirado = new Carrito(usuarioPrincipal);
             carritoExpirado.getItems().add(item);
@@ -303,34 +304,33 @@ class CarritoServiceTest {
                     .thenReturn(Optional.of(usuarioPrincipal));
             when(carritoRepositorio.findByUsuarioIdAndEstado(1L, EstadoCarrito.ACTIVO))
                     .thenReturn(Optional.empty());
-            when(carritoRepositorio.save(any(Carrito.class)))
-                    .thenAnswer(inv -> inv.getArgument(0));
-            when(carritoRepositorio.findFirstByUsuarioIdAndEstadoOrderByActualizadoAtDesc(1L, EstadoCarrito.EXPIRADO))
-                    .thenReturn(Optional.of(carritoExpirado));
+            when(carritoRepositorio.findCarritosExpiradosConItems(eq(1L), any()))
+                    .thenReturn(List.of(carritoExpirado));
 
             DatosRespuestaCarrito respuesta = carritoService.verOCrearCarrito("usuario@test.com");
 
+            assertThat(respuesta.id()).isNull();
+            assertThat(respuesta.items()).isEmpty();
             assertThat(respuesta.expiracion().carritoAnteriorExpirado()).isTrue();
+            verify(carritoRepositorio, never()).save(any(Carrito.class));
         }
 
         @Test
-        @DisplayName("verOCrearCarrito marca carritoAnteriorExpirado=false cuando el carrito EXPIRADO está vacío")
+        @DisplayName("verOCrearCarrito marca carritoAnteriorExpirado=false y no persiste carrito cuando no hay EXPIRADO con items")
         void verOCrearCarrito_sinActivoYExpiradoSinItems_debeMarcarCarritoAnteriorExpiradoFalse() {
-            Carrito carritoExpiradoVacio = new Carrito(usuarioPrincipal);
-            carritoExpiradoVacio.marcarComoExpirado();
-
             when(usuarioRepositorio.findByEmail("usuario@test.com"))
                     .thenReturn(Optional.of(usuarioPrincipal));
             when(carritoRepositorio.findByUsuarioIdAndEstado(1L, EstadoCarrito.ACTIVO))
                     .thenReturn(Optional.empty());
-            when(carritoRepositorio.save(any(Carrito.class)))
-                    .thenAnswer(inv -> inv.getArgument(0));
-            when(carritoRepositorio.findFirstByUsuarioIdAndEstadoOrderByActualizadoAtDesc(1L, EstadoCarrito.EXPIRADO))
-                    .thenReturn(Optional.of(carritoExpiradoVacio));
+            when(carritoRepositorio.findCarritosExpiradosConItems(eq(1L), any()))
+                    .thenReturn(List.of());
 
             DatosRespuestaCarrito respuesta = carritoService.verOCrearCarrito("usuario@test.com");
 
+            assertThat(respuesta.id()).isNull();
+            assertThat(respuesta.items()).isEmpty();
             assertThat(respuesta.expiracion().carritoAnteriorExpirado()).isFalse();
+            verify(carritoRepositorio, never()).save(any(Carrito.class));
         }
     }
 }

@@ -23,7 +23,7 @@ public class CarritoController {
 
     private final CarritoService service;
 
-    @Operation(summary = "Ver carrito activo", description = "Obtiene el carrito activo del usuario. Si no existe, lo crea automáticamente.")
+    @Operation(summary = "Ver carrito activo", description = "Obtiene el carrito activo del usuario. Si no existe ninguno, retorna un carrito vacío virtual (id=null) sin insertar filas en base de datos hasta que se agregue el primer producto.")
     @ApiResponses({
             @ApiResponse(responseCode = "200", description = "Carrito obtenido exitosamente"),
             @ApiResponse(responseCode = "401", description = "No autenticado")
