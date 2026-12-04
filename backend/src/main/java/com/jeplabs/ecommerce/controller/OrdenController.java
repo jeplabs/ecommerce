@@ -31,6 +31,7 @@ public class OrdenController {
             @ApiResponse(responseCode = "401", description = "No autenticado")
     })
     @GetMapping
+    @PreAuthorize("hasRole('CUSTOMER')")
     public ResponseEntity<Page<DatosRespuestaOrden>> listarMisOrdenes(
             Authentication authentication,
             @PageableDefault(size = 10) Pageable pageable) {
@@ -45,6 +46,7 @@ public class OrdenController {
             @ApiResponse(responseCode = "404", description = "Orden no encontrada")
     })
     @GetMapping("/{id}")
+    @PreAuthorize("hasRole('CUSTOMER')")
     public ResponseEntity<DatosRespuestaOrden> verMiOrden(
             Authentication authentication,
             @PathVariable Long id) {
@@ -59,6 +61,7 @@ public class OrdenController {
             @ApiResponse(responseCode = "401", description = "No autenticado")
     })
     @PostMapping
+    @PreAuthorize("hasRole('CUSTOMER')")
     public ResponseEntity<DatosRespuestaOrden> crear(
             Authentication authentication,
             @RequestBody @Valid DatosCrearOrden datos,
@@ -77,6 +80,7 @@ public class OrdenController {
             @ApiResponse(responseCode = "404", description = "Orden no encontrada")
     })
     @PatchMapping("/{id}/cancelar")
+    @PreAuthorize("hasRole('CUSTOMER')")
     public ResponseEntity<DatosRespuestaOrden> cancelarMiOrden(
             Authentication authentication,
             @PathVariable Long id) {
@@ -93,6 +97,7 @@ public class OrdenController {
             @ApiResponse(responseCode = "404", description = "Orden no encontrada")
     })
     @PatchMapping("/{id}/metodo-pago")
+    @PreAuthorize("hasRole('CUSTOMER')")
     public ResponseEntity<DatosRespuestaOrden> actualizarMetodoPago(
             Authentication authentication,
             @PathVariable Long id,
@@ -142,6 +147,7 @@ public class OrdenController {
     }
 
     @PostMapping("/{id}/comprobante")
+    @PreAuthorize("hasRole('CUSTOMER')")
     @Operation(summary = "Subir comprobante de transferencia",
             description = "El cliente puede subir el comprobante en cualquier momento. Acepta PNG, JPG y PDF. Máximo 5MB")
     @ApiResponses({

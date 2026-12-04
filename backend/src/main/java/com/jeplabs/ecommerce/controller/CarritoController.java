@@ -12,13 +12,15 @@ import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.*;
 
-@Tag(name = "Carrito", description = "Gestión del carrito de compras del usuario autenticado")
+@Tag(name = "Carrito", description = "Gestión del carrito de compras del usuario autenticado (solo clientes)")
 @RestController
 @RequestMapping("/api/carrito")
 @RequiredArgsConstructor
+@PreAuthorize("hasRole('CUSTOMER')")
 public class CarritoController {
 
     private final CarritoService service;

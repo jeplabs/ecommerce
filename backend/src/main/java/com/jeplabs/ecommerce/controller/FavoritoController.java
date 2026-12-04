@@ -10,6 +10,7 @@ import org.springframework.data.domain.Pageable;
 import org.springframework.data.domain.Sort;
 import org.springframework.data.web.PageableDefault;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.*;
 
@@ -18,7 +19,8 @@ import java.util.List;
 @RestController
 @RequestMapping("/api/favoritos")
 @RequiredArgsConstructor
-@Tag(name = "Favoritos", description = "Gestión de productos favoritos del usuario")
+@PreAuthorize("hasRole('CUSTOMER')")
+@Tag(name = "Favoritos", description = "Gestión de productos favoritos del cliente")
 public class FavoritoController {
 
     private final FavoritoService service;

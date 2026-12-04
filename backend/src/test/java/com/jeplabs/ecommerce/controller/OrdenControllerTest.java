@@ -435,4 +435,28 @@ class OrdenControllerTest {
                     .andExpect(jsonPath("$.metodoPago").value("TRANSFERENCIA"));
         }
     }
+
+    @Nested
+    @DisplayName("Restricción de endpoints de compra para ROLE_ADMIN")
+    class RestriccionAdminTests {
+
+        @Test
+        @DisplayName("HTTP 403 al intentar crear orden POST /api/ordenes como ADMIN")
+        @WithMockUser(username = "admin@test.com", roles = "ADMIN")
+        void crearOrden_comoAdmin_debeRetornar403() throws Exception {
+            mockMvc.perform(post("/api/ordenes")
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content(objectMapper.writeValueAsString(datosCrearOrden))
+                            .with(csrf()))
+                    .andExpect(status().isForbidden());
+        }
+
+        @Test
+        @DisplayName("HTTP 403 al intentar listar órdenes de cliente GET /api/ordenes como ADMIN")
+        @WithMockUser(username = "admin@test.com", roles = "ADMIN")
+        void listarMisOrdenes_comoAdmin_debeRetornar403() throws Exception {
+            mockMvc.perform(get("/api/ordenes"))
+                    .andExpect(status().isForbidden());
+        }
+    }
 }

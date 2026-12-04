@@ -32,6 +32,7 @@ public class DireccionController {
             @ApiResponse(responseCode = "401", description = "No autenticado")
     })
     @GetMapping
+    @PreAuthorize("hasRole('CUSTOMER')")
     public ResponseEntity<List<DatosRespuestaDireccion>> listar(Authentication authentication) {
         return ResponseEntity.ok(service.listar(authentication.getName()));
     }
@@ -55,6 +56,7 @@ public class DireccionController {
             @ApiResponse(responseCode = "401", description = "No autenticado")
     })
     @PostMapping
+    @PreAuthorize("hasRole('CUSTOMER')")
     public ResponseEntity<DatosRespuestaDireccion> crear(
             Authentication authentication,
             @RequestBody @Valid DatosCrearDireccion datos,
@@ -72,6 +74,7 @@ public class DireccionController {
             @ApiResponse(responseCode = "404", description = "Dirección no encontrada")
     })
     @PatchMapping("/{id}")
+    @PreAuthorize("hasRole('CUSTOMER')")
     public ResponseEntity<DatosRespuestaDireccion> actualizar(
             Authentication authentication,
             @PathVariable Long id,
@@ -86,6 +89,7 @@ public class DireccionController {
             @ApiResponse(responseCode = "404", description = "Dirección no encontrada")
     })
     @PatchMapping("/{id}/principal")
+    @PreAuthorize("hasRole('CUSTOMER')")
     public ResponseEntity<DatosRespuestaDireccion> cambiarPrincipal(
             Authentication authentication,
             @PathVariable Long id) {
@@ -99,6 +103,7 @@ public class DireccionController {
             @ApiResponse(responseCode = "404", description = "Dirección no encontrada")
     })
     @DeleteMapping("/{id}")
+    @PreAuthorize("hasRole('CUSTOMER')")
     public ResponseEntity<Void> eliminar(
             Authentication authentication,
             @PathVariable Long id) {

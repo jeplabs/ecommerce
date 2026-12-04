@@ -31,8 +31,10 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
 @SpringBootTest
@@ -114,6 +116,26 @@ class FavoritoControllerTest {
                     .andExpect(status().isOk())
                     .andExpect(jsonPath("$[0]").value(100))
                     .andExpect(jsonPath("$[1]").value(105));
+        }
+
+        @Test
+        @WithMockUser(username = "admin@example.com", roles = "ADMIN")
+        @DisplayName("HTTP 403 al consultar GET /api/favoritos/ids como ADMIN")
+        void listarIds_comoAdmin_retorna403() throws Exception {
+            mockMvc.perform(get("/api/favoritos/ids"))
+                    .andExpect(status().isForbidden());
+
+            verifyNoInteractions(favoritoService);
+        }
+
+        @Test
+        @WithMockUser(username = "admin@example.com", roles = "ADMIN")
+        @DisplayName("HTTP 403 al intentar agregar favorito POST /api/favoritos/{id} como ADMIN")
+        void agregarFavorito_comoAdmin_retorna403() throws Exception {
+            mockMvc.perform(post("/api/favoritos/100"))
+                    .andExpect(status().isForbidden());
+
+            verifyNoInteractions(favoritoService);
         }
     }
 }

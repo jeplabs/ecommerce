@@ -7,6 +7,7 @@ import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.*;
 
@@ -22,6 +23,7 @@ public class WebpayController {
     private final OrdenService ordenService;
 
     @PostMapping("/iniciar")
+    @PreAuthorize("hasRole('CUSTOMER')")
     @Operation(summary = "Iniciar transacción Webpay",
             description = "Crea la transacción en Transbank. Devuelve token y url para redirigir al cliente")
     public ResponseEntity<DatosRespuestaIniciarWebpay> iniciar(
@@ -63,6 +65,7 @@ public class WebpayController {
     }
 
     @PostMapping("/{ordenId}/reembolsar")
+    @PreAuthorize("hasRole('ADMIN')")
     @Operation(summary = "Reembolsar orden confirmada (Admin)",
             description = "Ejecuta un refund en Transbank y devuelve los productos al inventario")
     public ResponseEntity<DatosRespuestaRefundWebpay> reembolsar(

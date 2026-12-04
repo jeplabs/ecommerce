@@ -8,6 +8,7 @@ import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.servlet.view.RedirectView;
 
@@ -28,6 +29,7 @@ public class QPayProController {
     public record DatosIniciarPagoQPayPro(Integer cuotas) {}
 
     @PostMapping("/{ordenId}/iniciar")
+    @PreAuthorize("hasRole('CUSTOMER')")
     public ResponseEntity<Map<String, String>> iniciarPago(
             @PathVariable Long ordenId,
             @RequestBody(required = false) DatosIniciarPagoQPayPro datos) {
