@@ -1,4 +1,4 @@
-# Guía de Adaptación Frontend: Carrito Vacío Virtual (Creación Perezosa)
+# Guía de Adaptación Frontend: Carrito Vacío Virtual (Creación Perezosa) [IMPLEMENTADO]
 
 ## Contexto del Cambio en Backend
 
