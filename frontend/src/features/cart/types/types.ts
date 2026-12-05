@@ -45,7 +45,7 @@ export type CartLineView = {
 };
 
 export type CartSummaryView = {
-    id: number;
+    id: number | null;
     total: number;
     totalItems: number;
     items: CartLineView[];

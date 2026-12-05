@@ -20,7 +20,7 @@ export function mapCartItemApiToLineView(
 
 export function mapCartApiToSummary(cart: CartApi): CartSummaryView {
     return {
-        id: cart.id,
+        id: cart.id ?? null,
         total: cart.total,
         totalItems: cart.totalItems,
         expiraAt: cart.expiraAt ?? null,

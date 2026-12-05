@@ -46,13 +46,21 @@ export function useCartLogic() {
     const deadlineMsRef = useRef<number | null>(null);
 
     const applyCartData = useCallback((data: CartApi, catalogProducts: ProductApi[]) => {
-        setItems(mapCartApiToUiItems(data, catalogProducts));
+        const mappedItems = mapCartApiToUiItems(data, catalogProducts);
+        setItems(mappedItems);
+        // setItems(mapCartApiToUiItems(data, catalogProducts));
         setError(null);
 
         if (data.expiracion) {
             setExpiracion(data.expiracion);
-            deadlineMsRef.current = performance.now() + data.expiracion.segundosRestantes * 1000;
-            setSegundosRestantes(data.expiracion.segundosRestantes);
+
+            if (mappedItems.length > 0 && data.expiracion.segundosRestantes > 0) {
+                deadlineMsRef.current = performance.now() + data.expiracion.segundosRestantes * 1000;
+                setSegundosRestantes(data.expiracion.segundosRestantes);
+            } else {
+                deadlineMsRef.current = null;
+                setSegundosRestantes(0);
+            }
 
             if (data.expiracion.carritoAnteriorExpirado) {
                 setShowExpiredModal(true);
@@ -97,7 +105,12 @@ export function useCartLogic() {
 
     // Reloj/Temporizador monótono de cuenta regresiva basado en performance.now()
     useEffect(() => {
-        if (deadlineMsRef.current === null || segundosRestantes === null || segundosRestantes <= 0) {
+        if (
+            items.length === 0 ||
+            deadlineMsRef.current === null ||
+            segundosRestantes === null ||
+            segundosRestantes <= 0
+        ) {
             return;
         }
 
@@ -122,7 +135,7 @@ export function useCartLogic() {
     // Listener de visibilitychange para re-validar el carrito al enfocar la pestaña
     useEffect(() => {
         const handleVisibilityChange = () => {
-            if (!document.hidden && isAuthenticated) {
+            if (!document.hidden && isCustomerSession ) {
                 void fetchCart();
             }
         };
@@ -132,7 +145,7 @@ export function useCartLogic() {
     }, [isAuthenticated, fetchCart]);
 
     useEffect(() => {
-        if (isAuthenticated) {
+        if (isCustomerSession ) {
             void fetchCart();
         } else {
             setItems([]);
@@ -146,7 +159,7 @@ export function useCartLogic() {
     }, [isAuthenticated, fetchCart]);
 
     useEffect(() => {
-        if (isAuthenticated && catalog.length > 0 && items.length > 0) {
+        if (isCustomerSession  && catalog.length > 0 && items.length > 0) {
             void fetchCart();
         }
         // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -154,6 +167,9 @@ export function useCartLogic() {
 
     const addToCart = useCallback(
         async (productId: number, quantity = 1): Promise<CartActionResult> => {
+            if (userRol === 'ROLE_ADMIN') {
+                return { success: false, error: 'Las cuentas administrativas no tienen carrito de compras' };
+            }
             setLoading(true);
             try {
                 const data = await cartApi.addToCart(productId, quantity);

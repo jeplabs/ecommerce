@@ -67,4 +67,33 @@ describe('cartApi', () => {
             'No hay carrito expirado para restaurar'
         );
     });
+
+    it('acepta carrito vacío virtual con id null devuelto por creación perezosa', async () => {
+        server.use(
+            http.get(`${API_URL}/api/carrito`, () =>
+                HttpResponse.json({
+                    id: null,
+                    estado: 'ACTIVO',
+                    expiraAt: null,
+                    items: [],
+                    total: 0,
+                    totalItems: 0,
+                    expiracion: {
+                        expiraAt: null,
+                        segundosRestantes: 0,
+                        ttlTotalSegundos: 1800,
+                        avisoSegundosAntes: 600,
+                        carritoAnteriorExpirado: false,
+                    },
+                })
+            )
+        );
+
+        const cart = await cartApi.getCart();
+
+        expect(cart.id).toBeNull();
+        expect(cart.items).toEqual([]);
+        expect(cart.totalItems).toBe(0);
+        expect(cart.expiracion?.carritoAnteriorExpirado).toBe(false);
+    });
 });

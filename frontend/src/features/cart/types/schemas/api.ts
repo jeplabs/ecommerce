@@ -43,7 +43,7 @@ export const cartItemApiSchema = z.object({
 
 /** {@code DatosRespuestaCarrito}. */
 export const cartApiSchema = z.object({
-    id: positiveIntSchema,
+    id: positiveIntSchema.nullable().optional(),
     estado: cartStatusSchema,
     expiraAt: localDateTimeSchema.nullable().optional(),
     items: z.array(cartItemApiSchema).default([]),
