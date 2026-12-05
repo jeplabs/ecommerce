@@ -1,4 +1,4 @@
-# Guía para Equipo Frontend: Restricción de Carrito, Favoritos y Compra para `ROLE_ADMIN`
+# Guía para Equipo Frontend: Restricción de Carrito, Favoritos y Compra para `ROLE_ADMIN` [IMPLEMENTADO]
 
 ## 1. Resumen del Problema Encontrado
 

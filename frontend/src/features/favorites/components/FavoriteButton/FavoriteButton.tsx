@@ -14,13 +14,17 @@ export interface FavoriteButtonProps {
 }
 
 export function FavoriteButton({ product, className, activeClassName }: FavoriteButtonProps) {
-    const { isAuthenticated } = useAuth();
+    const { isAuthenticated, userRol } = useAuth();
     const favorito = useIsProductFavorite(product.id);
     const toggleFavorite = useToggleFavorite();
     const { showSuccess, showError } = useToast();
     const navigate = useNavigate();
     const [toggling, setToggling] = useState(false);
 
+    if (userRol === 'ROLE_ADMIN') {
+        return null;
+    }
+    
     const handleToggle = async (e: React.MouseEvent) => {
         e.preventDefault();
         e.stopPropagation();

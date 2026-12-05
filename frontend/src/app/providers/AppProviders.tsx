@@ -20,12 +20,13 @@ function GlobalToasts() {
 }
 
 function FavoritesAuthSync() {
-    const { isAuthenticated } = useAuth();
+    const { isAuthenticated, userRol } = useAuth();
     const setAuthenticated = useFavoritesStore((state) => state.setAuthenticated);
+    const canUseFavorites = isAuthenticated && userRol === 'ROLE_CUSTOMER';
 
     useEffect(() => {
-        setAuthenticated(isAuthenticated);
-    }, [isAuthenticated, setAuthenticated]);
+        setAuthenticated(canUseFavorites);
+    }, [canUseFavorites, setAuthenticated]);
 
     return null;
 }

@@ -18,7 +18,8 @@ export function ProductInfo({ producto, precioFormateado, onAddToCart }: Product
     const disponible = producto.stock > 0;
     const [cantidad, setCantidad] = useState(1);
     const [agregando, setAgregando] = useState(false);
-    const { isAuthenticated } = useAuth();
+    const { isAuthenticated, userRol } = useAuth();
+    const isAdmin = userRol === 'ROLE_ADMIN';
     const { showSuccess, showError } = useToast();
     const navigate = useNavigate();
 
@@ -83,44 +84,57 @@ export function ProductInfo({ producto, precioFormateado, onAddToCart }: Product
                 )}
             </div>
 
-            <div className={styles.actions}>
-                <div className={styles.quantitySelector}>
-                    <button
+            {isAdmin ? (
+                <div className={styles.actions}>
+                    <Button
                         type="button"
-                        className={styles.qtyBtn}
-                        onClick={() => setCantidad(Math.max(1, cantidad - 1))}
-                        disabled={!disponible || agregando}
-                        aria-label="Disminuir cantidad"
+                        variant="primary"
+                        className={styles.addBtn}
+                        onClick={() => navigate(`/admin/products/edit/${producto.id}`)}
                     >
-                        −
-                    </button>
-                    <span className={styles.qtyDisplay}>{cantidad}</span>
-                    <button
-                        type="button"
-                        className={styles.qtyBtn}
-                        onClick={() => setCantidad(Math.min(producto.stock, cantidad + 1))}
-                        disabled={!disponible || agregando || cantidad >= producto.stock}
-                        aria-label="Aumentar cantidad"
-                    >
-                        +
-                    </button>
+                        Editar producto en panel Admin
+                    </Button>
                 </div>
+            ) : (
+                <div className={styles.actions}>
+                    <div className={styles.quantitySelector}>
+                        <button
+                            type="button"
+                            className={styles.qtyBtn}
+                            onClick={() => setCantidad(Math.max(1, cantidad - 1))}
+                            disabled={!disponible || agregando}
+                            aria-label="Disminuir cantidad"
+                        >
+                            −
+                        </button>
+                        <span className={styles.qtyDisplay}>{cantidad}</span>
+                        <button
+                            type="button"
+                            className={styles.qtyBtn}
+                            onClick={() => setCantidad(Math.min(producto.stock, cantidad + 1))}
+                            disabled={!disponible || agregando || cantidad >= producto.stock}
+                            aria-label="Aumentar cantidad"
+                        >
+                            +
+                        </button>
+                    </div>
 
-                <Button
-                    type="button"
-                    variant="primary"
-                    className={styles.addBtn}
-                    disabled={!disponible || agregando}
-                    onClick={handleAddToCart}
-                >
-                    {agregando ? 'Agregando...' : disponible ? 'Añadir al Carrito' : 'Sin Stock'}
-                </Button>
-                <FavoriteButton
-                    product={producto}
-                    className={styles.favBtn}
-                    activeClassName={styles.favBtnActive}
-                />
-            </div>
+                    <Button
+                        type="button"
+                        variant="primary"
+                        className={styles.addBtn}
+                        disabled={!disponible || agregando}
+                        onClick={handleAddToCart}
+                    >
+                        {agregando ? 'Agregando...' : disponible ? 'Añadir al Carrito' : 'Sin Stock'}
+                    </Button>
+                    <FavoriteButton
+                        product={producto}
+                        className={styles.favBtn}
+                        activeClassName={styles.favBtnActive}
+                    />
+                </div>
+            )}
 
             <div className={styles.trust}>
                 <div className={styles.trustItem}>

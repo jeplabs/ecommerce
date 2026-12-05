@@ -45,7 +45,8 @@ export const ProductCatalog = ({
     totalPaginasExterno,
     totalElementosExterno,
 }: ProductCatalogProps) => {
-    const { isAuthenticated } = useAuth();
+    const { isAuthenticated, userRol } = useAuth();
+    const isAdmin = userRol === 'ROLE_ADMIN';
     const { addToCart } = useCart();
     const { showSuccess, showError } = useToast();
     const navigate = useNavigate();
@@ -252,7 +253,10 @@ export const ProductCatalog = ({
                                             onAction={() =>
                                                 navigate(`/producto/${producto.slug || producto.id}`)
                                             }
-                                            onAddToCart={() =>
+                                            onAddToCart={
+                                                isAdmin
+                                                    ? undefined
+                                                    : () =>
                                                 handleAddProductToCart(producto.id, producto.nombre)
                                             }
                                             addLabel="Agregar"

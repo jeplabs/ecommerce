@@ -4,6 +4,7 @@ import { SoldOutBadge } from '@/components/ui/SoldOutBadge/SoldOutBadge';
 import { FavoriteButton } from '@/features/favorites/components/FavoriteButton/FavoriteButton';
 import { formatCurrency } from '@/utils/format';
 import type { ProductApi } from '../../types';
+import { useAuth } from '@/app/providers';
 import styles from './ProductCard.module.css';
 
 const MAX_TITLE_LENGTH = 50;
@@ -42,8 +43,10 @@ export const ProductCard = ({
     const displayedTitle =
         title?.length > MAX_TITLE_LENGTH ? `${title.slice(0, MAX_TITLE_LENGTH)}...` : title;
     const outOfStock = typeof stock === 'number' && stock <= 0;
-    const showAddButton = Boolean(onAddToCart);
-    const canShowFavorite = showFavorite && Boolean(product);
+    const { userRol } = useAuth();
+    const isAdmin = userRol === 'ROLE_ADMIN';
+    const showAddButton = !isAdmin && Boolean(onAddToCart);
+    const canShowFavorite = !isAdmin && showFavorite && Boolean(product);
 
     return (
         <article className={clsx(styles.card, className)}>

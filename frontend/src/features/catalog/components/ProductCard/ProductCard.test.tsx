@@ -1,16 +1,27 @@
 import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { MemoryRouter } from 'react-router-dom';
 import { ProductCard } from './ProductCard';
 import { mockProduct } from '@/test/msw/fixtures/products';
 import { useFavoritesStore } from '@/features/favorites';
 
+const mockUseAuth = vi.fn(() => ({
+    isAuthenticated: true,
+    userRol: 'ROLE_CUSTOMER' as string | null,
+}));
+
 vi.mock('@/app/providers', () => ({
-    useAuth: () => ({ isAuthenticated: true }),
+    useAuth: () => mockUseAuth(),
 }));
 
 describe('ProductCard (BPR)', () => {
+    beforeEach(() => {
+        mockUseAuth.mockReturnValue({
+            isAuthenticated: true,
+            userRol: 'ROLE_CUSTOMER',
+        });
+    });
     it('muestra badge y deshabilita agregar cuando no hay stock', () => {
         const onAddToCart = vi.fn();
 
@@ -79,6 +90,34 @@ describe('ProductCard (BPR)', () => {
             </MemoryRouter>
         );
 
+        expect(screen.queryByRole('button', { name: /favoritos/i })).not.toBeInTheDocument();
+    });
+
+    it('oculta botón Agregar y Favoritos para ROLE_ADMIN manteniendo visible Ver producto', () => {
+        mockUseAuth.mockReturnValue({
+            isAuthenticated: true,
+            userRol: 'ROLE_ADMIN',
+        });
+
+        render(
+            <MemoryRouter>
+                <ProductCard
+                    product={mockProduct}
+                    imageSrc="/img.png"
+                    title={mockProduct.nombre}
+                    price={mockProduct.precioVenta}
+                    stock={mockProduct.stock}
+                    onAddToCart={vi.fn()}
+                    onAction={vi.fn()}
+                    showFavorite={true}
+                />
+            </MemoryRouter>
+        );
+
+        expect(
+            screen.getByRole('button', { name: new RegExp(`Ver detalles de ${mockProduct.nombre}`, 'i') })
+        ).toBeInTheDocument();
+        expect(screen.queryByRole('button', { name: /agregar/i })).not.toBeInTheDocument();
         expect(screen.queryByRole('button', { name: /favoritos/i })).not.toBeInTheDocument();
     });
 });

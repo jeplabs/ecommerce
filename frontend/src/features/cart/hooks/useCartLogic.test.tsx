@@ -2,12 +2,12 @@ import type { ReactNode } from 'react';
 import { MemoryRouter } from 'react-router-dom';
 import { act, renderHook, waitFor } from '@testing-library/react';
 import { HttpResponse, http } from 'msw';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { AppProviders } from '@/app/providers/AppProviders';
 import { useAuth } from '@/app/providers';
 import { API_URL } from '@/config';
 import { useCartLogic } from './useCartLogic';
-import { mockAuthTokenResponse } from '@/test/msw/fixtures/auth';
+import { mockAdminAuthTokenResponse, mockAuthTokenResponse } from '@/test/msw/fixtures/auth';
 import { mockProduct } from '@/test/msw/fixtures/products';
 import { setAccessToken } from '@/lib/auth-token-store';
 import { server } from '@/test/msw/server';
@@ -296,6 +296,52 @@ describe('useCartLogic', () => {
         await act(async () => {
             const renErr = await result.current.renovarCart();
             expect(renErr.success).toBe(false);
+        });
+    });
+
+    it('no dispara GET /api/carrito al montar ni en visibilitychange con sesión ROLE_ADMIN', async () => {
+        const getCartSpy = vi.fn();
+        server.use(
+            http.get(`${API_URL}/api/carrito`, () => {
+                getCartSpy();
+                return HttpResponse.json({
+                    id: 1,
+                    estado: 'ACTIVO',
+                    expiraAt: null,
+                    items: [],
+                    total: 0,
+                    totalItems: 0,
+                });
+            })
+        );
+
+        setAccessToken(mockAdminAuthTokenResponse.token);
+
+        const { result } = renderHook(
+            () => ({
+                auth: useAuth(),
+                cart: useCartLogic(),
+            }),
+            { wrapper: createWrapper() }
+        );
+
+        await waitFor(() => expect(result.current.auth.loading).toBe(false));
+        expect(result.current.auth.userRol).toBe('ROLE_ADMIN');
+
+        act(() => {
+            document.dispatchEvent(new Event('visibilitychange'));
+        });
+
+        expect(getCartSpy).not.toHaveBeenCalled();
+
+        await act(async () => {
+            const addRes = await result.current.cart.addToCart(mockProduct.id, 1);
+            expect(addRes.success).toBe(false);
+            if (!addRes.success) {
+                expect(addRes.error).toBe(
+                    'Las cuentas administrativas no tienen carrito de compras'
+                );
+            }
         });
     });
 });

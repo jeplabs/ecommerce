@@ -29,8 +29,9 @@ function is410GoneError(error: unknown): boolean {
 }
 
 export function useCartLogic() {
-    const { isAuthenticated } = useAuth();
-    const { productos } = useProducts({ enabled: isAuthenticated });
+    const { isAuthenticated, userRol } = useAuth();
+    const isCustomerSession = isAuthenticated && userRol === 'ROLE_CUSTOMER';
+    const { productos } = useProducts({ enabled: isCustomerSession });
 
     const [items, setItems] = useState<CartItemUiView[]>([]);
     const [loading, setLoading] = useState(false);

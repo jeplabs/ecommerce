@@ -133,7 +133,8 @@ export default function Navbar() {
                         </div>
                     ) : (
                         <div className={styles.userMenu}>
-                            {(userRol === 'ROLE_CUSTOMER' || userRol !== 'ROLE_ADMIN') && (
+                            {/* {(userRol === 'ROLE_CUSTOMER' || userRol !== 'ROLE_ADMIN') && ( */}
+                            {(userRol !== 'ROLE_ADMIN') && (
                                 <div className={styles.authLinks}>
                                     <Link to="/profile" className={styles.btnLink}>
                                         Perfil
@@ -172,7 +173,7 @@ export default function Navbar() {
                 </div>
             </nav>
 
-            <CartDrawer isOpen={isCartOpen} onClose={closeCart} />
+            {userRol !== 'ROLE_ADMIN' && <CartDrawer isOpen={isCartOpen} onClose={closeCart} />}
         </>
     );
 }

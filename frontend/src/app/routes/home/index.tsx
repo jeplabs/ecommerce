@@ -3,7 +3,8 @@ import { useToast } from '@/stores';
 import HomeContent from './HomeContent';
 
 export function HomeRoute() {
-    const { isAuthenticated } = useAuth();
+    const { isAuthenticated, userRol } = useAuth();
+    const isAdmin = userRol === 'ROLE_ADMIN';
     const { addToCart } = useCart();
     const { showSuccess, showError } = useToast();
     const navigate = useNavigate();
@@ -21,7 +22,7 @@ export function HomeRoute() {
         }
     };
 
-    return <HomeContent onAddToCart={handleAddToCart} />;
+    return <HomeContent onAddToCart={isAdmin ? undefined : handleAddToCart} />;
 }
 
 export { HomeRoute as HomePage };

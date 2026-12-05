@@ -6,7 +6,7 @@ import { usePublicBanners } from '@/features/banners';
 import { HOME_HERO_SLIDES } from './home-slides';
 
 export type HomeContentProps = {
-    onAddToCart: (productoId: number, productoNombre: string) => void | Promise<void>;
+    onAddToCart?: (productoId: number, productoNombre: string) => void | Promise<void>;
 };
 
 /**
