@@ -2,9 +2,11 @@ package com.jeplabs.ecommerce.domain.favorito;
 
 import com.jeplabs.ecommerce.domain.producto.Producto;
 import com.jeplabs.ecommerce.domain.producto.ProductoRepository;
+import com.jeplabs.ecommerce.domain.promocion.PromocionService;
 import com.jeplabs.ecommerce.domain.usuario.Usuario;
 import com.jeplabs.ecommerce.domain.usuario.UsuarioRepository;
 import lombok.RequiredArgsConstructor;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
@@ -20,11 +22,23 @@ public class FavoritoService {
     private final UsuarioRepository usuarioRepository;
     private final ProductoRepository productoRepository;
 
+    @Autowired(required = false)
+    private PromocionService promocionService;
+
+    private PromocionService.ContextoPromocionesVigentes obtenerContextoPromociones() {
+        if (promocionService == null) {
+            return PromocionService.ContextoPromocionesVigentes.vacio();
+        }
+        PromocionService.ContextoPromocionesVigentes ctx = promocionService.prepararContextoVigentes();
+        return ctx != null ? ctx : PromocionService.ContextoPromocionesVigentes.vacio();
+    }
+
     @Transactional(readOnly = true)
     public Page<DatosRespuestaFavorito> listarFavoritos(String email, Pageable pageable) {
         Usuario usuario = buscarUsuario(email);
+        PromocionService.ContextoPromocionesVigentes contexto = obtenerContextoPromociones();
         return favoritoRepository.findByUsuarioId(usuario.getId(), pageable)
-                .map(DatosRespuestaFavorito::new);
+                .map(f -> new DatosRespuestaFavorito(f, contexto));
     }
 
     @Transactional(readOnly = true)
@@ -49,12 +63,12 @@ public class FavoritoService {
         if (favoritoRepository.existsByUsuarioIdAndProductoId(usuario.getId(), productoId)) {
             Favorito existente = favoritoRepository.findById(new FavoritoId(usuario.getId(), productoId))
                     .orElseThrow();
-            return new DatosRespuestaFavorito(existente);
+            return new DatosRespuestaFavorito(existente, obtenerContextoPromociones());
         }
 
         Favorito favorito = new Favorito(usuario, producto);
         favoritoRepository.save(favorito);
-        return new DatosRespuestaFavorito(favorito);
+        return new DatosRespuestaFavorito(favorito, obtenerContextoPromociones());
     }
 
     @Transactional

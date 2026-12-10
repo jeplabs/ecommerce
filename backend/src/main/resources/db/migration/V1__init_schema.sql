@@ -331,3 +331,43 @@ CREATE TABLE busqueda_sinonimos (
 );
 
 CREATE INDEX idx_busqueda_sinonimos_activo ON busqueda_sinonimos (activo);
+
+-- -----------------------------------------------------------------------------
+-- 6. Promociones y Descuentos por Fecha / Rango de Fechas
+-- -----------------------------------------------------------------------------
+CREATE TABLE promociones (
+    id                   BIGSERIAL PRIMARY KEY,
+    nombre               VARCHAR(150) NOT NULL,
+    descripcion          VARCHAR(500),
+    porcentaje_descuento NUMERIC(5,2) NOT NULL,
+    fecha_inicio         TIMESTAMP NOT NULL,
+    fecha_fin            TIMESTAMP NOT NULL,
+    activo               BOOLEAN NOT NULL DEFAULT TRUE,
+    created_at           TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    updated_at           TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    CONSTRAINT chk_promociones_porcentaje
+        CHECK (porcentaje_descuento > 0 AND porcentaje_descuento < 100),
+    CONSTRAINT chk_promociones_fechas
+        CHECK (fecha_fin > fecha_inicio)
+);
+
+CREATE INDEX idx_promociones_vigencia
+    ON promociones (activo, fecha_inicio, fecha_fin);
+
+CREATE TABLE promocion_productos (
+    promocion_id BIGINT NOT NULL REFERENCES promociones(id) ON DELETE CASCADE,
+    producto_id  BIGINT NOT NULL REFERENCES productos(id) ON DELETE CASCADE,
+    PRIMARY KEY (promocion_id, producto_id)
+);
+
+CREATE INDEX idx_promocion_productos_producto_id
+    ON promocion_productos (producto_id);
+
+CREATE TABLE promocion_categorias (
+    promocion_id BIGINT NOT NULL REFERENCES promociones(id) ON DELETE CASCADE,
+    categoria_id BIGINT NOT NULL REFERENCES categorias(id) ON DELETE CASCADE,
+    PRIMARY KEY (promocion_id, categoria_id)
+);
+
+CREATE INDEX idx_promocion_categorias_categoria_id
+    ON promocion_categorias (categoria_id);

@@ -14,8 +14,10 @@ import com.jeplabs.ecommerce.domain.pago.TipoMetodoPago;
 import com.jeplabs.ecommerce.domain.pago.qpaypro.EstadoQPayPro;
 import com.jeplabs.ecommerce.domain.pago.qpaypro.QPayProTransaccion;
 import com.jeplabs.ecommerce.domain.pago.qpaypro.QPayProTransaccionRepository;
+import com.jeplabs.ecommerce.domain.producto.PrecioHistorial;
 import com.jeplabs.ecommerce.domain.producto.Producto;
 import com.jeplabs.ecommerce.domain.producto.ProductoRepository;
+import com.jeplabs.ecommerce.domain.promocion.PromocionService;
 import com.jeplabs.ecommerce.domain.sucursal.Sucursal;
 import com.jeplabs.ecommerce.domain.sucursal.SucursalRepository;
 import com.jeplabs.ecommerce.domain.usuario.Usuario;
@@ -68,6 +70,34 @@ public class OrdenService {
 
     @Autowired(required = false)
     private MonedaConfig monedaConfig;
+
+    @Autowired(required = false)
+    private PromocionService promocionService;
+
+    private PromocionService.ContextoPromocionesVigentes obtenerContextoPromociones() {
+        if (promocionService == null) {
+            return PromocionService.ContextoPromocionesVigentes.vacio();
+        }
+        PromocionService.ContextoPromocionesVigentes ctx = promocionService.prepararContextoVigentes();
+        return ctx != null ? ctx : PromocionService.ContextoPromocionesVigentes.vacio();
+    }
+
+    private BigDecimal resolverPrecioUnitarioVigente(
+            Producto producto,
+            CarritoItem carritoItem,
+            PromocionService.ContextoPromocionesVigentes contextoPromo) {
+        if (producto.getPrecios() != null) {
+            BigDecimal precioNormal = producto.getPrecios().stream()
+                    .filter(p -> p.getFechaFin() == null)
+                    .findFirst()
+                    .map(PrecioHistorial::getPrecioVenta)
+                    .orElse(null);
+            if (precioNormal != null) {
+                return normalizarMonto(contextoPromo.obtenerPrecioEfectivo(producto, precioNormal));
+            }
+        }
+        return normalizarMonto(carritoItem.getPrecioUnitario());
+    }
 
     private BigDecimal normalizarMonto(BigDecimal monto) {
         if (monto == null) {
@@ -193,6 +223,8 @@ public class OrdenService {
                     );
             ordenRepositorio.save(orden);
 
+            PromocionService.ContextoPromocionesVigentes contextoPromo = obtenerContextoPromociones();
+
             for (CarritoItem carritoItem : carrito.getItems()) {
                 Producto producto = productoRepositorio
                         .findById(carritoItem.getProducto().getId())
@@ -206,7 +238,7 @@ public class OrdenService {
                     throw new StockInsuficienteException(producto.getNombre(), producto.getStock());
                 }
 
-                BigDecimal precioUnitario = normalizarMonto(carritoItem.getPrecioUnitario());
+                BigDecimal precioUnitario = resolverPrecioUnitarioVigente(producto, carritoItem, contextoPromo);
                 BigDecimal precioBase     = normalizarMonto(ivaCalculator.extraerPrecioBase(precioUnitario));
                 BigDecimal ivaUnitario    = normalizarMonto(ivaCalculator.extraerIva(precioUnitario));
 

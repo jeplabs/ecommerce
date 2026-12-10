@@ -1,9 +1,11 @@
 package com.jeplabs.ecommerce.domain.carrito;
 
 import com.jeplabs.ecommerce.domain.producto.EstadoProducto;
+import com.jeplabs.ecommerce.domain.producto.PrecioHistorial;
 import com.jeplabs.ecommerce.domain.producto.Producto;
 import com.jeplabs.ecommerce.domain.producto.ProductoRepository;
 import com.jeplabs.ecommerce.domain.producto.PrecioHistorialRepository;
+import com.jeplabs.ecommerce.domain.promocion.PromocionService;
 import com.jeplabs.ecommerce.domain.usuario.Usuario;
 import com.jeplabs.ecommerce.domain.usuario.UsuarioRepository;
 import com.jeplabs.ecommerce.infra.exceptions.CarritoExpiradoException;
@@ -11,6 +13,7 @@ import com.jeplabs.ecommerce.infra.exceptions.CarritoNoEncontradoException;
 import com.jeplabs.ecommerce.infra.exceptions.ProductoNoDisponibleException;
 import com.jeplabs.ecommerce.infra.exceptions.StockInsuficienteException;
 import lombok.RequiredArgsConstructor;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.stereotype.Service;
@@ -29,6 +32,9 @@ public class CarritoService {
     private final ProductoRepository productoRepositorio;
     private final PrecioHistorialRepository precioRepositorio;
     private final UsuarioRepository usuarioRepositorio;
+
+    @Autowired(required = false)
+    private PromocionService promocionService;
 
     @Value("${api.carrito.expiracion-minutos}")
     private long expiracionMinutos;
@@ -225,10 +231,44 @@ public class CarritoService {
     }
 
     // Métodos privados auxiliares
+    private PromocionService.ContextoPromocionesVigentes obtenerContextoPromociones() {
+        if (promocionService == null) {
+            return PromocionService.ContextoPromocionesVigentes.vacio();
+        }
+        PromocionService.ContextoPromocionesVigentes ctx = promocionService.prepararContextoVigentes();
+        return ctx != null ? ctx : PromocionService.ContextoPromocionesVigentes.vacio();
+    }
+
+    private void sincronizarPreciosVigentes(
+            Carrito carrito,
+            PromocionService.ContextoPromocionesVigentes contexto) {
+        if (carrito == null || carrito.getItems() == null || carrito.getItems().isEmpty()) {
+            return;
+        }
+        for (CarritoItem item : carrito.getItems()) {
+            Producto prod = item.getProducto();
+            if (prod == null || prod.getId() == null) {
+                continue;
+            }
+            BigDecimal precioNormal = precioRepositorio.findByProductoIdAndFechaFinIsNull(prod.getId())
+                    .map(PrecioHistorial::getPrecioVenta)
+                    .orElse(null);
+            if (precioNormal != null) {
+                BigDecimal precioEfectivo = contexto.obtenerPrecioEfectivo(prod, precioNormal);
+                if (item.getPrecioUnitario() == null
+                        || item.getPrecioUnitario().compareTo(precioEfectivo) != 0) {
+                    item.actualizarPrecioUnitario(precioEfectivo);
+                }
+            }
+        }
+    }
+
     private DatosRespuestaCarrito mapearRespuesta(Carrito carrito, boolean carritoAnteriorExpirado) {
+        PromocionService.ContextoPromocionesVigentes contexto = obtenerContextoPromociones();
+        sincronizarPreciosVigentes(carrito, contexto);
         DatosExpiracionCarrito expiracion = new DatosExpiracionCarrito(
                 carrito, expiracionMinutos, notificacionMinutosAntes, carritoAnteriorExpirado);
-        return new DatosRespuestaCarrito(carrito, expiracion);
+        return new DatosRespuestaCarrito(carrito, expiracion, contexto);
     }
 
     private Usuario buscarUsuario(String email) {
@@ -335,10 +375,11 @@ public class CarritoService {
     }
 
     private BigDecimal obtenerPrecioActual(Producto producto) {
-        return precioRepositorio.findByProductoIdAndFechaFinIsNull(producto.getId())
+        BigDecimal precioNormal = precioRepositorio.findByProductoIdAndFechaFinIsNull(producto.getId())
                 .orElseThrow(() -> new IllegalArgumentException(
                         "El producto no tiene precio definido"))
                 .getPrecioVenta();
+        return obtenerContextoPromociones().obtenerPrecioEfectivo(producto, precioNormal);
     }
 
     private CarritoItem buscarItemDelCarrito(Long itemId, Long carritoId) {
