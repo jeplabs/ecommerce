@@ -6,6 +6,8 @@ import { describe, expect, it, vi } from 'vitest';
 import { AppProviders } from '@/app/providers/AppProviders';
 import { useAuth } from '@/app/providers';
 import { API_URL } from '@/config';
+import { createAppQueryClient } from '@/lib/react-query';
+import { useCartUiStore } from '../store/cart-ui-store';
 import { useCartLogic } from './useCartLogic';
 import { mockAdminAuthTokenResponse, mockAuthTokenResponse } from '@/test/msw/fixtures/auth';
 import { mockProduct } from '@/test/msw/fixtures/products';
@@ -13,10 +15,11 @@ import { setAccessToken } from '@/lib/auth-token-store';
 import { server } from '@/test/msw/server';
 
 function createWrapper() {
+    const queryClient = createAppQueryClient();
     return function Wrapper({ children }: { children: ReactNode }) {
         return (
             <MemoryRouter>
-                <AppProviders>{children}</AppProviders>
+                <AppProviders queryClient={queryClient}>{children}</AppProviders>
             </MemoryRouter>
         );
     };
@@ -40,7 +43,7 @@ describe('useCartLogic', () => {
             expect(response.success).toBe(true);
         });
 
-        expect(result.current.cartCount).toBe(2);
+        await waitFor(() => expect(result.current.cartCount).toBe(2));
         expect(result.current.cartTotal).toBe(mockProduct.precioVenta * 2);
         expect(result.current.isEmpty).toBe(false);
 
@@ -50,25 +53,25 @@ describe('useCartLogic', () => {
             const upd = await result.current.updateQuantity(itemId, 5);
             expect(upd.success).toBe(true);
         });
-        expect(result.current.cartCount).toBe(5);
+        await waitFor(() => expect(result.current.cartCount).toBe(5));
 
         // Si cantidad <= 0 delega a removeFromCart
         await act(async () => {
             const rem = await result.current.updateQuantity(itemId, 0);
             expect(rem.success).toBe(true);
         });
-        expect(result.current.isEmpty).toBe(true);
+        await waitFor(() => expect(result.current.isEmpty).toBe(true));
 
         await act(async () => {
             await result.current.addToCart(mockProduct.id, 3);
         });
-        expect(result.current.cartCount).toBe(3);
+        await waitFor(() => expect(result.current.cartCount).toBe(3));
 
         await act(async () => {
             const cleared = await result.current.clearCart();
             expect(cleared.success).toBe(true);
         });
-        expect(result.current.isEmpty).toBe(true);
+        await waitFor(() => expect(result.current.isEmpty).toBe(true));
     });
 
     it('vacía ítems al cerrar sesión', async () => {
@@ -88,7 +91,7 @@ describe('useCartLogic', () => {
             await result.current.cart.addToCart(mockProduct.id, 1);
         });
 
-        expect(result.current.cart.cartCount).toBeGreaterThan(0);
+        await waitFor(() => expect(result.current.cart.cartCount).toBeGreaterThan(0));
 
         await act(async () => {
             await result.current.auth.logout();
@@ -160,6 +163,7 @@ describe('useCartLogic', () => {
         await act(async () => {
             await result.current.addToCart(mockProduct.id, 2);
         });
+        await waitFor(() => expect(result.current.items).toHaveLength(1));
 
         // Simular que el carrito expiró en el backend al intentar actualizar
         server.use(
@@ -185,7 +189,7 @@ describe('useCartLogic', () => {
 
         expect(result.current.showExpiredModal).toBe(true);
         expect(result.current.items).toHaveLength(0);
-        expect(result.current.segundosRestantes).toBe(0);
+        expect(useCartUiStore.getState().segundosRestantes).toBe(0);
 
         // Restaurar carrito con un ítem ajustado en itemsNoRestaurados
         server.use(
@@ -237,14 +241,14 @@ describe('useCartLogic', () => {
         expect(result.current.showExpiredModal).toBe(false);
         expect(result.current.cartCount).toBe(1);
         expect(result.current.itemsNoRestaurados).toHaveLength(1);
-        expect(result.current.segundosRestantes).toBe(900);
+        expect(useCartUiStore.getState().segundosRestantes).toBe(900);
 
         // Renovar tiempo del carrito activo
         await act(async () => {
             const renewed = await result.current.renovarCart();
             expect(renewed.success).toBe(true);
         });
-        expect(result.current.segundosRestantes).toBe(1800);
+        expect(useCartUiStore.getState().segundosRestantes).toBe(1800);
 
         // Cerrar modal manualmente y refrescar carrito
         act(() => {

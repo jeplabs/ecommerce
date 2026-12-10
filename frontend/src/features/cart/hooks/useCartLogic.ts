@@ -1,9 +1,10 @@
-import { useState, useEffect, useCallback, useRef } from 'react';
+import { useState, useEffect, useCallback, useMemo, useRef } from 'react';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { cartApi } from '../api';
 import { mapCartApiToUiItems } from './mappers';
+import { useCartUiStore } from '../store/cart-ui-store';
 import type {
     CartActionResult,
-    CartItemUiView,
     CartExpirationApi,
     ItemNoRestauradoApi,
     RestaurarCartResult,
@@ -12,7 +13,7 @@ import type {
 import type { ProductApi } from '@/features/catalog';
 import { useAuth } from '@/app/providers';
 import { useProducts } from '@/features/catalog';
-import { ApiError } from '@/lib';
+import { ApiError, queryKeys } from '@/lib';
 
 function toErrorMessage(error: unknown): string {
     return error instanceof Error ? error.message : 'Error desconocido';
@@ -22,190 +23,233 @@ function is410GoneError(error: unknown): boolean {
     if (error instanceof ApiError && error.status === 410) {
         return true;
     }
-    if (error && typeof error === 'object' && 'status' in error && (error as { status?: number }).status === 410) {
+    if (
+        error &&
+        typeof error === 'object' &&
+        'status' in error &&
+        (error as { status?: number }).status === 410
+    ) {
         return true;
     }
     return false;
 }
 
 export function useCartLogic() {
+    const queryClient = useQueryClient();
     const { isAuthenticated, userRol } = useAuth();
     const isCustomerSession = isAuthenticated && userRol === 'ROLE_CUSTOMER';
     const { productos } = useProducts({ enabled: isCustomerSession });
 
-    const [items, setItems] = useState<CartItemUiView[]>([]);
-    const [loading, setLoading] = useState(false);
-    const [error, setError] = useState<string | null>(null);
-
-    const [expiracion, setExpiracion] = useState<CartExpirationApi | null>(null);
-    const [segundosRestantes, setSegundosRestantes] = useState<number | null>(null);
+    const [mutationError, setMutationError] = useState<string | null>(null);
     const [showExpiredModal, setShowExpiredModal] = useState(false);
     const [itemsNoRestaurados, setItemsNoRestaurados] = useState<ItemNoRestauradoApi[]>([]);
 
     const catalog = productos as ProductApi[];
     const deadlineMsRef = useRef<number | null>(null);
 
-    const applyCartData = useCallback((data: CartApi, catalogProducts: ProductApi[]) => {
-        const mappedItems = mapCartApiToUiItems(data, catalogProducts);
-        setItems(mappedItems);
-        // setItems(mapCartApiToUiItems(data, catalogProducts));
-        setError(null);
-
-        if (data.expiracion) {
-            setExpiracion(data.expiracion);
-
-            if (mappedItems.length > 0 && data.expiracion.segundosRestantes > 0) {
-                deadlineMsRef.current = performance.now() + data.expiracion.segundosRestantes * 1000;
-                setSegundosRestantes(data.expiracion.segundosRestantes);
-            } else {
-                deadlineMsRef.current = null;
-                setSegundosRestantes(0);
-            }
-
-            if (data.expiracion.carritoAnteriorExpirado) {
-                setShowExpiredModal(true);
-            }
-        }
-    }, []);
-
-    const handleExpirationError = useCallback((err: unknown) => {
-        const message = toErrorMessage(err);
-        setError(message);
-        if (is410GoneError(err)) {
-            setItems([]);
-            setExpiracion(null);
-            setSegundosRestantes(0);
+    const syncExpirationFromCart = useCallback((data: CartApi | null) => {
+        const setSegundos = useCartUiStore.getState().setSegundosRestantes;
+        if (!data?.expiracion) {
             deadlineMsRef.current = null;
-            setShowExpiredModal(true);
-            return true;
+            setSegundos(null);
+            return;
         }
-        return false;
+
+        const hasItems = (data.items?.length ?? 0) > 0;
+        if (hasItems && data.expiracion.segundosRestantes > 0) {
+            deadlineMsRef.current = performance.now() + data.expiracion.segundosRestantes * 1000;
+            setSegundos(data.expiracion.segundosRestantes);
+        } else {
+            deadlineMsRef.current = null;
+            setSegundos(0);
+        }
+
+        if (data.expiracion.carritoAnteriorExpirado) {
+            setShowExpiredModal(true);
+        }
     }, []);
 
-    const fetchCart = useCallback(async () => {
-        setLoading(true);
-        try {
-            const data = await cartApi.getCart();
-            applyCartData(data, catalog);
-        } catch (err) {
-            if (!handleExpirationError(err)) {
+    const handleExpirationError = useCallback(
+        (err: unknown): boolean => {
+            const message = toErrorMessage(err);
+            setMutationError(message);
+            if (is410GoneError(err)) {
+                queryClient.setQueryData<CartApi | null>(queryKeys.cart.all, null);
+                deadlineMsRef.current = null;
+                useCartUiStore.getState().setSegundosRestantes(0);
+                setShowExpiredModal(true);
+                return true;
+            }
+            return false;
+        },
+        [queryClient]
+    );
+
+    const cartQuery = useQuery<CartApi | null>({
+        queryKey: queryKeys.cart.all,
+        queryFn: async () => {
+            try {
+                const data = await cartApi.getCart();
+                setMutationError(null);
+                return data;
+            } catch (err) {
+                if (handleExpirationError(err)) {
+                    return null;
+                }
                 const message = toErrorMessage(err);
                 if (
                     message.toLowerCase().includes('expir') ||
                     message.toLowerCase().includes('no encontrado') ||
                     message.toLowerCase().includes('not found')
                 ) {
-                    setItems([]);
+                    return null;
                 }
+                throw err;
             }
-        } finally {
-            setLoading(false);
-        }
-    }, [catalog, applyCartData, handleExpirationError]);
+        },
+        enabled: isCustomerSession,
+        refetchOnWindowFocus: true,
+    });
 
-    // Reloj/Temporizador monótono de cuenta regresiva basado en performance.now()
+    const cartData = isCustomerSession ? (cartQuery.data ?? null) : null;
+
+    // Sincronizar deadline/timer en el store aislado cuando llegan datos del carrito
     useEffect(() => {
-        if (
-            items.length === 0 ||
-            deadlineMsRef.current === null ||
-            segundosRestantes === null ||
-            segundosRestantes <= 0
-        ) {
+        if (!isCustomerSession) {
+            deadlineMsRef.current = null;
+            useCartUiStore.getState().setSegundosRestantes(null);
+            setMutationError(null);
+            setShowExpiredModal(false);
+            setItemsNoRestaurados([]);
+            return;
+        }
+        if (cartData) {
+            syncExpirationFromCart(cartData);
+        }
+    }, [isCustomerSession, cartData, syncExpirationFromCart]);
+
+    const items = useMemo(
+        () => (cartData ? mapCartApiToUiItems(cartData, catalog) : []),
+        [cartData, catalog]
+    );
+
+    const expiracion: CartExpirationApi | null = cartData?.expiracion ?? null;
+    const hasActiveCountdown =
+        isCustomerSession && items.length > 0 && (expiracion?.segundosRestantes ?? 0) > 0;
+
+    // Reloj monótono de cuenta regresiva: solo actualiza `cart-ui-store`, sin re-renderizar CartProvider
+    useEffect(() => {
+        if (!hasActiveCountdown || deadlineMsRef.current === null) {
             return;
         }
 
         const timer = setInterval(() => {
             if (deadlineMsRef.current === null) return;
-            const now = performance.now();
-            const diffSec = Math.max(0, Math.round((deadlineMsRef.current - now) / 1000));
-            setSegundosRestantes(diffSec);
+            const diffSec = Math.max(0, Math.round((deadlineMsRef.current - performance.now()) / 1000));
+            useCartUiStore.getState().setSegundosRestantes(diffSec);
 
             if (diffSec <= 0) {
                 clearInterval(timer);
                 deadlineMsRef.current = null;
-                if (items.length > 0) {
-                    setShowExpiredModal(true);
-                }
+                setShowExpiredModal(true);
             }
         }, 1000);
 
         return () => clearInterval(timer);
-    }, [segundosRestantes, items.length]);
+    }, [hasActiveCountdown, expiracion?.segundosRestantes]);
 
-    // Listener de visibilitychange para re-validar el carrito al enfocar la pestaña
-    useEffect(() => {
-        const handleVisibilityChange = () => {
-            if (!document.hidden && isCustomerSession ) {
-                void fetchCart();
+    const applyCartMutationSuccess = useCallback(
+        (data: CartApi) => {
+            setMutationError(null);
+            queryClient.setQueryData<CartApi | null>(queryKeys.cart.all, data);
+            syncExpirationFromCart(data);
+        },
+        [queryClient, syncExpirationFromCart]
+    );
+
+    const addMutation = useMutation({
+        mutationFn: ({ productId, quantity }: { productId: number; quantity: number }) =>
+            cartApi.addToCart(productId, quantity),
+        onSuccess: applyCartMutationSuccess,
+    });
+
+    const removeMutation = useMutation({
+        mutationFn: (itemId: number) => cartApi.removeItem(itemId),
+        onMutate: async (itemId: number) => {
+            await queryClient.cancelQueries({ queryKey: queryKeys.cart.all });
+            const previousCart = queryClient.getQueryData<CartApi | null>(queryKeys.cart.all);
+            if (previousCart) {
+                const updatedCart: CartApi = {
+                    ...previousCart,
+                    items: previousCart.items.filter((item) => item.id !== itemId),
+                };
+                queryClient.setQueryData<CartApi | null>(queryKeys.cart.all, updatedCart);
             }
-        };
+            return { previousCart };
+        },
+        onSuccess: applyCartMutationSuccess,
+        onError: (_err, _itemId, context) => {
+            if (context?.previousCart !== undefined) {
+                queryClient.setQueryData(queryKeys.cart.all, context.previousCart);
+            }
+        },
+    });
 
-        document.addEventListener('visibilitychange', handleVisibilityChange);
-        return () => document.removeEventListener('visibilitychange', handleVisibilityChange);
-    }, [isAuthenticated, fetchCart]);
+    const updateQuantityMutation = useMutation({
+        mutationFn: ({ itemId, quantity }: { itemId: number; quantity: number }) =>
+            cartApi.updateItemQuantity(itemId, quantity),
+        onSuccess: applyCartMutationSuccess,
+    });
 
-    useEffect(() => {
-        if (isCustomerSession ) {
-            void fetchCart();
-        } else {
-            setItems([]);
-            setError(null);
-            setExpiracion(null);
-            setSegundosRestantes(null);
-            deadlineMsRef.current = null;
+    const clearMutation = useMutation({
+        mutationFn: () => cartApi.clearCart(),
+        onSuccess: applyCartMutationSuccess,
+    });
+
+    const renewMutation = useMutation({
+        mutationFn: () => cartApi.renovarCart(),
+        onSuccess: applyCartMutationSuccess,
+    });
+
+    const restoreMutation = useMutation({
+        mutationFn: () => cartApi.restaurarCart(),
+        onSuccess: (result) => {
+            applyCartMutationSuccess(result.carrito);
+            setItemsNoRestaurados(result.itemsNoRestaurados);
             setShowExpiredModal(false);
-            setItemsNoRestaurados([]);
-        }
-    }, [isAuthenticated, fetchCart]);
-
-    useEffect(() => {
-        if (isCustomerSession  && catalog.length > 0 && items.length > 0) {
-            void fetchCart();
-        }
-        // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [catalog]);
+        },
+    });
 
     const addToCart = useCallback(
         async (productId: number, quantity = 1): Promise<CartActionResult> => {
             if (userRol === 'ROLE_ADMIN') {
-                return { success: false, error: 'Las cuentas administrativas no tienen carrito de compras' };
+                return {
+                    success: false,
+                    error: 'Las cuentas administrativas no tienen carrito de compras',
+                };
             }
-            setLoading(true);
             try {
-                const data = await cartApi.addToCart(productId, quantity);
-                applyCartData(data, catalog);
+                await addMutation.mutateAsync({ productId, quantity });
                 return { success: true };
             } catch (err) {
                 const isExpired = handleExpirationError(err);
-                const message = toErrorMessage(err);
-                return { success: false, error: message, isExpired };
-            } finally {
-                setLoading(false);
+                return { success: false, error: toErrorMessage(err), isExpired };
             }
         },
-        [catalog, applyCartData, handleExpirationError]
+        [userRol, addMutation, handleExpirationError]
     );
 
     const removeFromCart = useCallback(
         async (itemId: number): Promise<CartActionResult> => {
-            const previousItems = items;
-            setItems((prev) => prev.filter((item) => item.id !== itemId));
-
-            setLoading(true);
             try {
-                const data = await cartApi.removeItem(itemId);
-                applyCartData(data, catalog);
+                await removeMutation.mutateAsync(itemId);
                 return { success: true };
             } catch (err) {
-                setItems(previousItems);
                 const isExpired = handleExpirationError(err);
-                const message = toErrorMessage(err);
-                return { success: false, error: message, isExpired };
-            } finally {
-                setLoading(false);
+                return { success: false, error: toErrorMessage(err), isExpired };
             }
         },
-        [items, catalog, applyCartData, handleExpirationError]
+        [removeMutation, handleExpirationError]
     );
 
     const updateQuantity = useCallback(
@@ -213,95 +257,115 @@ export function useCartLogic() {
             if (quantity <= 0) {
                 return removeFromCart(itemId);
             }
-
-            setLoading(true);
             try {
-                const data = await cartApi.updateItemQuantity(itemId, quantity);
-                applyCartData(data, catalog);
+                await updateQuantityMutation.mutateAsync({ itemId, quantity });
                 return { success: true };
             } catch (err) {
                 const isExpired = handleExpirationError(err);
-                const message = toErrorMessage(err);
-                return { success: false, error: message, isExpired };
-            } finally {
-                setLoading(false);
+                return { success: false, error: toErrorMessage(err), isExpired };
             }
         },
-        [catalog, removeFromCart, applyCartData, handleExpirationError]
+        [removeFromCart, updateQuantityMutation, handleExpirationError]
     );
 
     const clearCart = useCallback(async (): Promise<CartActionResult> => {
-        setLoading(true);
         try {
-            const data = await cartApi.clearCart();
-            applyCartData(data, catalog);
+            await clearMutation.mutateAsync();
             return { success: true };
         } catch (err) {
             const isExpired = handleExpirationError(err);
-            const message = toErrorMessage(err);
-            return { success: false, error: message, isExpired };
-        } finally {
-            setLoading(false);
+            return { success: false, error: toErrorMessage(err), isExpired };
         }
-    }, [catalog, applyCartData, handleExpirationError]);
+    }, [clearMutation, handleExpirationError]);
 
     const renovarCart = useCallback(async (): Promise<CartActionResult> => {
-        setLoading(true);
         try {
-            const data = await cartApi.renovarCart();
-            applyCartData(data, catalog);
+            await renewMutation.mutateAsync();
             return { success: true };
         } catch (err) {
             const isExpired = handleExpirationError(err);
-            const message = toErrorMessage(err);
-            return { success: false, error: message, isExpired };
-        } finally {
-            setLoading(false);
+            return { success: false, error: toErrorMessage(err), isExpired };
         }
-    }, [catalog, applyCartData, handleExpirationError]);
+    }, [renewMutation, handleExpirationError]);
 
     const restaurarCart = useCallback(async (): Promise<RestaurarCartResult> => {
-        setLoading(true);
         try {
-            const result = await cartApi.restaurarCart();
-            applyCartData(result.carrito, catalog);
-            setItemsNoRestaurados(result.itemsNoRestaurados);
-            setShowExpiredModal(false);
+            const result = await restoreMutation.mutateAsync();
             return { success: true, itemsNoRestaurados: result.itemsNoRestaurados };
         } catch (err) {
             const message = toErrorMessage(err);
-            setError(message);
+            setMutationError(message);
             return { success: false, error: message };
-        } finally {
-            setLoading(false);
         }
-    }, [catalog, applyCartData]);
+    }, [restoreMutation]);
 
-    const refreshCart = useCallback(async () => fetchCart(), [fetchCart]);
+    const { refetch } = cartQuery;
+    const refreshCart = useCallback(async () => {
+        if (!isCustomerSession) return;
+        await refetch();
+    }, [isCustomerSession, refetch]);
+
     const closeExpiredModal = useCallback(() => setShowExpiredModal(false), []);
 
-    const cartCount = items.reduce((acc, item) => acc + item.quantity, 0);
-    const cartTotal = items.reduce((acc, item) => acc + item.price * item.quantity, 0);
+    const isMutating =
+        addMutation.isPending ||
+        removeMutation.isPending ||
+        updateQuantityMutation.isPending ||
+        clearMutation.isPending ||
+        renewMutation.isPending ||
+        restoreMutation.isPending;
+
+    const loading = (isCustomerSession && cartQuery.isLoading) || isMutating;
+    const error = mutationError ?? (cartQuery.error ? toErrorMessage(cartQuery.error) : null);
+
+    const cartCount = useMemo(
+        () => items.reduce((acc, item) => acc + item.quantity, 0),
+        [items]
+    );
+    const cartTotal = useMemo(
+        () => items.reduce((acc, item) => acc + item.price * item.quantity, 0),
+        [items]
+    );
     const isEmpty = items.length === 0;
 
-    return {
-        items,
-        loading,
-        error,
-        cartCount,
-        cartTotal,
-        isEmpty,
-        expiracion,
-        segundosRestantes,
-        showExpiredModal,
-        closeExpiredModal,
-        itemsNoRestaurados,
-        addToCart,
-        updateQuantity,
-        removeFromCart,
-        clearCart,
-        renovarCart,
-        restaurarCart,
-        refreshCart,
-    };
+    return useMemo(
+        () => ({
+            items,
+            loading,
+            error,
+            cartCount,
+            cartTotal,
+            isEmpty,
+            expiracion,
+            showExpiredModal,
+            closeExpiredModal,
+            itemsNoRestaurados,
+            addToCart,
+            updateQuantity,
+            removeFromCart,
+            clearCart,
+            renovarCart,
+            restaurarCart,
+            refreshCart,
+        }),
+        [
+            items,
+            loading,
+            error,
+            cartCount,
+            cartTotal,
+            isEmpty,
+            expiracion,
+            showExpiredModal,
+            closeExpiredModal,
+            itemsNoRestaurados,
+            addToCart,
+            updateQuantity,
+            removeFromCart,
+            clearCart,
+            renovarCart,
+            restaurarCart,
+            refreshCart,
+        ]
+    );
 }

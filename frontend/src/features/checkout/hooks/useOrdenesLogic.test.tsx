@@ -1,7 +1,9 @@
 import type { ReactNode } from 'react';
 import { MemoryRouter } from 'react-router-dom';
+import { QueryClientProvider } from '@tanstack/react-query';
 import { act, renderHook, waitFor } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
+import { createAppQueryClient } from '@/lib/react-query';
 import { useOrdenesLogic } from './useOrdenesLogic';
 import { mockAuthTokenResponse } from '@/test/msw/fixtures/auth';
 import {
@@ -10,8 +12,13 @@ import {
 } from '@/test/msw/fixtures/orders-registry';
 
 function createWrapper() {
+    const queryClient = createAppQueryClient();
     return function Wrapper({ children }: { children: ReactNode }) {
-        return <MemoryRouter initialEntries={['/profile/ordenes']}>{children}</MemoryRouter>;
+        return (
+            <QueryClientProvider client={queryClient}>
+                <MemoryRouter initialEntries={['/profile/ordenes']}>{children}</MemoryRouter>
+            </QueryClientProvider>
+        );
     };
 }
 

@@ -1,7 +1,8 @@
 import { useMemo, useCallback, useEffect } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
-import { queryClient, queryKeys } from '@/lib';import { useAuth, useCart } from '@/app/providers';
+import { queryKeys } from '@/lib';
+import { useAuth, useCart } from '@/app/providers';
 import { useToast } from '@/stores';
 import { Button, Pagination } from '@/components/ui';
 import { SortSelector } from '@/components/ui/SortSelector/SortSelector';
@@ -62,15 +63,12 @@ export const ProductCatalog = ({
         data: serverData,
         isLoading: isInitialLoading,
         isFetching: isFetchingServer,
-    } = useQuery(
-        {
-            queryKey: queryKeys.products.publicList(apiQueryParams.toString()),
-            queryFn: () => getCatalogo(apiQueryParams),
-            enabled: !isExternal,
-            placeholderData: keepPreviousData,
-        },
-        queryClient
-    );
+    } = useQuery({
+        queryKey: queryKeys.products.publicList(apiQueryParams.toString()),
+        queryFn: () => getCatalogo(apiQueryParams),
+        enabled: !isExternal,
+        placeholderData: keepPreviousData,
+    });
 
     const sortSelectValue = useMemo(
         () => getPersistedSortParam(searchParams) ?? '',

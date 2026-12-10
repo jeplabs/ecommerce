@@ -2,16 +2,16 @@ import { render } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import { axe } from 'vitest-axe';
 import { describe, expect, it, vi } from 'vitest';
+import { createQueryWrapper } from '@/test/utils/createQueryWrapper';
 import { ProductCard } from './ProductCard';
 import { mockProduct } from '@/test/msw/fixtures/products';
 
 vi.mock('@/app/providers', () => ({
-    useAuth: () => ({ isAuthenticated: true }),
-    useFavorites: () => ({
-        isFavorite: (id: number) => id === mockProduct.id,
-        toggleFavorite: vi.fn(),
-    }),
-    useToast: () => ({ showSuccess: vi.fn(), showError: vi.fn() }),
+    useAuth: () => ({ isAuthenticated: true, userRol: 'ROLE_CUSTOMER' }),
+}));
+
+vi.mock('@/app/providers/useAuth', () => ({
+    useAuth: () => ({ isAuthenticated: true, userRol: 'ROLE_CUSTOMER' }),
 }));
 
 describe('Accesibilidad — ProductCard (Paso 2: Catálogo y Búsqueda)', () => {
@@ -29,7 +29,8 @@ describe('Accesibilidad — ProductCard (Paso 2: Catálogo y Búsqueda)', () => 
                     onAction={vi.fn()}
                     showFavorite={true}
                 />
-            </MemoryRouter>
+            </MemoryRouter>,
+            { wrapper: createQueryWrapper() }
         );
 
         const results = await axe(container);
@@ -51,7 +52,8 @@ describe('Accesibilidad — ProductCard (Paso 2: Catálogo y Búsqueda)', () => 
                     onAction={vi.fn()}
                     showFavorite={true}
                 />
-            </MemoryRouter>
+            </MemoryRouter>,
+            { wrapper: createQueryWrapper() }
         );
 
         const results = await axe(container);

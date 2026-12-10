@@ -1,5 +1,7 @@
 import { useContext } from 'react';
-import { CartContext } from '@/app/providers/cart-context';import { useToast } from '@/stores';
+import { CartContext } from '@/app/providers/cart-context';
+import { useCartCountdown } from '@/features/cart';
+import { useToast } from '@/stores';
 import clsx from 'clsx';
 import styles from './CheckoutReservationBanner.module.css';
 
@@ -11,13 +13,14 @@ function formatTimer(seconds: number): string {
 
 export default function CheckoutReservationBanner() {
     const cart = useContext(CartContext);
+    const segundosRestantes = useCartCountdown();
     const toast = useToast();
 
     if (!cart) {
         return null;
     }
 
-    const { expiracion, segundosRestantes, renovarCart, loading, isEmpty } = cart;
+    const { expiracion, renovarCart, loading, isEmpty } = cart;
 
     if (isEmpty || !expiracion || segundosRestantes === null || segundosRestantes <= 0) {
         return null;

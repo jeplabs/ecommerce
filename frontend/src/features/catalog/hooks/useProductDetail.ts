@@ -1,7 +1,6 @@
 import { useCallback } from 'react';
 import { useQuery } from '@tanstack/react-query';
-import { queryClient, queryKeys } from '@/lib';
-import { useProducts } from './useProducts';
+import { queryKeys } from '@/lib';
 import { getBySlug, getById } from '../api/productsApi';
 import type { ProductApi } from '../types';
 
@@ -18,21 +17,12 @@ export async function fetchProductBySlug(slug: string): Promise<ProductApi> {
 }
 
 export function useProductDetail(slug: string) {
-    const { upsertProduct } = useProducts();
-
-    const { data, isLoading, error, refetch } = useQuery(
-        {
-            queryKey: queryKeys.products.detailSlug(slug),
-            queryFn: async () => {
-                const product = await fetchProductBySlug(slug);
-                upsertProduct(product);
-                return product;
-            },
-            enabled: Boolean(slug),
-            retry: false,
-        },
-        queryClient
-    );
+    const { data, isLoading, error, refetch } = useQuery({
+        queryKey: queryKeys.products.detailSlug(slug),
+        queryFn: () => fetchProductBySlug(slug),
+        enabled: Boolean(slug),
+        retry: false,
+    });
 
     const reload = useCallback(
         async (_options?: { silent?: boolean }) => {

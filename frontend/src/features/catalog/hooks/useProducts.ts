@@ -1,6 +1,6 @@
 import { useCallback } from 'react';
-import { useQuery } from '@tanstack/react-query';
-import { queryClient, queryKeys } from '@/lib';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { queryKeys } from '@/lib';
 import { productApi } from '../api';
 import type { ProductApi, ProductImageApi } from '../types';
 
@@ -16,20 +16,18 @@ export interface UseProductsOptions {
  * Las mutaciones administrativas viven en `useAdminProductsMutations`.
  */
 export function useProducts(options?: UseProductsOptions) {
+    const queryClient = useQueryClient();
     const enabled = options?.enabled ?? true;
 
-    const { data: productos = EMPTY_PRODUCTS, isLoading: loading } = useQuery(
-        {
-            queryKey: PUBLIC_ALL_KEY,
-            queryFn: () => productApi.getAll(),
-            enabled,
-        },
-        queryClient
-    );
+    const { data: productos = EMPTY_PRODUCTS, isLoading: loading } = useQuery({
+        queryKey: PUBLIC_ALL_KEY,
+        queryFn: () => productApi.getAll(),
+        enabled,
+    });
 
     const reloadProducts = useCallback(async (_forceFresh = false) => {
         await queryClient.invalidateQueries({ queryKey: queryKeys.products.all });
-    }, []);
+    }, [queryClient]);
 
     const getProductImages = useCallback(async (productId: number): Promise<ProductImageApi[]> => {
         return productApi.getImages(productId);
@@ -49,7 +47,7 @@ export function useProducts(options?: UseProductsOptions) {
             next[index] = product;
             return next;
         });
-    }, []);
+    }, [queryClient]);
 
     return {
         productos,

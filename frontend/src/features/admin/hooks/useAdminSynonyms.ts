@@ -1,11 +1,11 @@
 import { useCallback } from 'react';
-import { useMutation, useQuery } from '@tanstack/react-query';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
     searchSynonymsApi,
     type SaveSearchSynonymRequest,
     type SearchSynonymApi,
 } from '@/features/catalog';
-import { queryClient, queryKeys } from '@/lib';
+import { queryKeys } from '@/lib';
 
 const EMPTY_GROUPS: SearchSynonymApi[] = [];
 
@@ -17,66 +17,55 @@ const byName = (a: SearchSynonymApi, b: SearchSynonymApi) =>
  * Las mutaciones lanzan el error original para que la vista decida el feedback.
  */
 export function useAdminSynonyms() {
+    const queryClient = useQueryClient();
     const key = queryKeys.synonyms.admin();
 
-    const query = useQuery(
-        { queryKey: key, queryFn: () => searchSynonymsApi.getAll() },
-        queryClient
-    );
+    const query = useQuery({
+        queryKey: key,
+        queryFn: () => searchSynonymsApi.getAll(),
+    });
 
     const setCache = useCallback(
         (updater: (prev: SearchSynonymApi[]) => SearchSynonymApi[]) =>
             queryClient.setQueryData<SearchSynonymApi[]>(key, (old) =>
                 updater(old ?? EMPTY_GROUPS)
             ),
-        [key]
+        [queryClient, key]
     );
 
-    const createMutation = useMutation(
-        {
-            mutationFn: (payload: SaveSearchSynonymRequest) => searchSynonymsApi.create(payload),
-            onSuccess: (created) => {
-                setCache((prev) => [...prev, created].sort(byName));
-            },
+    const createMutation = useMutation({
+        mutationFn: (payload: SaveSearchSynonymRequest) => searchSynonymsApi.create(payload),
+        onSuccess: (created) => {
+            setCache((prev) => [...prev, created].sort(byName));
         },
-        queryClient
-    );
+    });
 
-    const updateMutation = useMutation(
-        {
-            mutationFn: ({ id, payload }: { id: number; payload: SaveSearchSynonymRequest }) =>
-                searchSynonymsApi.update(id, payload),
-            onSuccess: (updated) => {
-                setCache((prev) =>
-                    prev.map((g) => (g.id === updated.id ? updated : g)).sort(byName)
-                );
-            },
+    const updateMutation = useMutation({
+        mutationFn: ({ id, payload }: { id: number; payload: SaveSearchSynonymRequest }) =>
+            searchSynonymsApi.update(id, payload),
+        onSuccess: (updated) => {
+            setCache((prev) =>
+                prev.map((g) => (g.id === updated.id ? updated : g)).sort(byName)
+            );
         },
-        queryClient
-    );
+    });
 
-    const toggleMutation = useMutation(
-        {
-            mutationFn: (id: number) => searchSynonymsApi.toggleStatus(id),
-            onSuccess: (updated) => {
-                setCache((prev) => prev.map((g) => (g.id === updated.id ? updated : g)));
-            },
+    const toggleMutation = useMutation({
+        mutationFn: (id: number) => searchSynonymsApi.toggleStatus(id),
+        onSuccess: (updated) => {
+            setCache((prev) => prev.map((g) => (g.id === updated.id ? updated : g)));
         },
-        queryClient
-    );
+    });
 
-    const removeMutation = useMutation(
-        {
-            mutationFn: async (id: number) => {
-                await searchSynonymsApi.remove(id);
-                return id;
-            },
-            onSuccess: (deletedId) => {
-                setCache((prev) => prev.filter((g) => g.id !== deletedId));
-            },
+    const removeMutation = useMutation({
+        mutationFn: async (id: number) => {
+            await searchSynonymsApi.remove(id);
+            return id;
         },
-        queryClient
-    );
+        onSuccess: (deletedId) => {
+            setCache((prev) => prev.filter((g) => g.id !== deletedId));
+        },
+    });
 
     const createGroup = useCallback(
         (payload: SaveSearchSynonymRequest) => createMutation.mutateAsync(payload),

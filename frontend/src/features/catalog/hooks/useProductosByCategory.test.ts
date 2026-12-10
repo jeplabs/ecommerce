@@ -1,5 +1,6 @@
 import { describe, expect, it, vi, beforeEach } from 'vitest';
 import { renderHook, waitFor } from '@testing-library/react';
+import { createQueryWrapper } from '@/test/utils/createQueryWrapper';
 import { useProductosByCategory } from './useProductosByCategory';
 import * as catalogApi from '../api/catalogApi';
 import { mockCategories } from '@/test/msw/fixtures/categories';
@@ -34,7 +35,8 @@ describe('useProductosByCategory (BPR)', () => {
         vi.mocked(catalogApi.getCatalogo).mockResolvedValueOnce(mockPage as any);
 
         const { result } = renderHook(() =>
-            useProductosByCategory('electronica')
+            useProductosByCategory('electronica'),
+            { wrapper: createQueryWrapper() }
         );
 
         expect(result.current.loading).toBe(true);
@@ -51,7 +53,8 @@ describe('useProductosByCategory (BPR)', () => {
 
     it('devuelve totalElementos 0 si la categoría no existe', async () => {
         const { result } = renderHook(() =>
-            useProductosByCategory('categoria-no-existente')
+            useProductosByCategory('categoria-no-existente'),
+            { wrapper: createQueryWrapper() }
         );
 
         await waitFor(() => {

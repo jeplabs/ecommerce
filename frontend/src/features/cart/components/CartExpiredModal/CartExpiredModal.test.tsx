@@ -1,4 +1,5 @@
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { render, screen, waitFor } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import CartExpiredModal from './CartExpiredModal';
 
@@ -50,21 +51,23 @@ describe('CartExpiredModal', () => {
         expect(container.firstChild).toBeNull();
     });
 
-    it('renderiza el modal y permite cerrarlo desde el botón X o Continuar sin restaurar', () => {
+    it('renderiza el modal y permite cerrarlo desde el botón X o Continuar sin restaurar', async () => {
+        const user = userEvent.setup();
         render(<CartExpiredModal />);
 
         expect(
             screen.getByRole('heading', { name: 'Tu carrito ha expirado por inactividad' })
         ).toBeInTheDocument();
 
-        fireEvent.click(screen.getByRole('button', { name: 'Cerrar aviso' }));
+        await user.click(screen.getByRole('button', { name: 'Cerrar aviso' }));
         expect(mockCloseExpiredModal).toHaveBeenCalledTimes(1);
 
-        fireEvent.click(screen.getByRole('button', { name: 'Continuar sin restaurar' }));
+        await user.click(screen.getByRole('button', { name: 'Continuar sin restaurar' }));
         expect(mockCloseExpiredModal).toHaveBeenCalledTimes(2);
     });
 
     it('restaura productos exitosamente sin ajustes y muestra toast de éxito', async () => {
+        const user = userEvent.setup();
         mockRestaurarCart.mockResolvedValueOnce({
             success: true,
             itemsNoRestaurados: [],
@@ -72,7 +75,7 @@ describe('CartExpiredModal', () => {
 
         render(<CartExpiredModal />);
 
-        fireEvent.click(screen.getByRole('button', { name: /Restaurar mis productos/i }));
+        await user.click(screen.getByRole('button', { name: /Restaurar mis productos/i }));
 
         await waitFor(() => {
             expect(mockRestaurarCart).toHaveBeenCalledTimes(1);
@@ -83,6 +86,7 @@ describe('CartExpiredModal', () => {
     });
 
     it('restaura con ajustes de disponibilidad, formatea todos los motivos y maneja error', async () => {
+        const user = userEvent.setup();
         mockCartState.itemsNoRestaurados = [
             { productoId: 1, nombre: 'Prod A', motivo: 'SIN_STOCK' },
             {
@@ -110,7 +114,7 @@ describe('CartExpiredModal', () => {
         expect(screen.getByText('Precio no vigente')).toBeInTheDocument();
         expect(screen.getByText('OTRO_MOTIVO')).toBeInTheDocument();
 
-        fireEvent.click(screen.getByRole('button', { name: /Restaurar mis productos/i }));
+        await user.click(screen.getByRole('button', { name: /Restaurar mis productos/i }));
 
         await waitFor(() => {
             expect(mockShowSuccess).toHaveBeenCalledWith(
@@ -124,7 +128,7 @@ describe('CartExpiredModal', () => {
             error: 'No se pudo restaurar el carrito',
         });
 
-        fireEvent.click(screen.getByRole('button', { name: /Restaurar mis productos/i }));
+        await user.click(screen.getByRole('button', { name: /Restaurar mis productos/i }));
 
         await waitFor(() => {
             expect(mockShowError).toHaveBeenCalledWith('No se pudo restaurar el carrito');

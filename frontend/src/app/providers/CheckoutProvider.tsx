@@ -1,4 +1,4 @@
-import { type ReactNode } from 'react';
+import { useMemo, type ReactNode } from 'react';
 import { useCart } from '@/app/providers/useCart';
 import { EnvioOpcionesProvider } from '@/app/providers/EnvioOpcionesProvider';
 import { useCheckoutLogic } from '@/features/checkout/hooks/useCheckoutLogic';
@@ -9,7 +9,8 @@ type CheckoutProviderInnerProps = {
 };
 
 function CheckoutProviderInner({ children }: CheckoutProviderInnerProps) {
-    const { items, cartTotal, isEmpty, loading: cartLoading, refreshCart, showExpiredModal } = useCart();
+    const { items, cartTotal, isEmpty, loading: cartLoading, refreshCart, showExpiredModal } =
+        useCart();
     const checkout = useCheckoutLogic({
         cartItems: items,
         cartTotal,
@@ -18,18 +19,17 @@ function CheckoutProviderInner({ children }: CheckoutProviderInnerProps) {
         showExpiredModal,
     });
 
-    return (
-        <CheckoutContext.Provider
-            value={{
-                ...checkout,
-                cartLoading,
-                isEmpty,
-                showExpiredModal,
-            }}
-        >
-            {children}
-        </CheckoutContext.Provider>
+    const value = useMemo(
+        () => ({
+            ...checkout,
+            cartLoading,
+            isEmpty,
+            showExpiredModal,
+        }),
+        [checkout, cartLoading, isEmpty, showExpiredModal]
     );
+
+    return <CheckoutContext.Provider value={value}>{children}</CheckoutContext.Provider>;
 }
 
 type CheckoutProviderProps = {

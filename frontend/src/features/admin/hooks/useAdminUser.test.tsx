@@ -3,6 +3,7 @@ import { MemoryRouter } from 'react-router-dom';
 import { act, renderHook, waitFor } from '@testing-library/react';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { AppProviders } from '@/app/providers/AppProviders';
+import { createAppQueryClient } from '@/lib/react-query';
 import {
     mockAdminAuthTokenResponse,
     mockUserProfile,
@@ -10,10 +11,11 @@ import {
 import { useAdminUser } from './useAdminUser';
 
 function createWrapper() {
+    const queryClient = createAppQueryClient();
     return function Wrapper({ children }: { children: ReactNode }) {
         return (
             <MemoryRouter>
-                <AppProviders>{children}</AppProviders>
+                <AppProviders queryClient={queryClient}>{children}</AppProviders>
             </MemoryRouter>
         );
     };

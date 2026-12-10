@@ -1,10 +1,10 @@
 import { useCallback, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { useMutation, useQuery } from '@tanstack/react-query';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { branchApi } from '../api/branchApi';
 import type { BranchApi, CreateBranchRequest, UpdateBranchRequest } from '../types';
 import { redirectUnauthorized } from '@/lib/http-session';
-import { ApiError, queryClient, queryKeys } from '@/lib';
+import { ApiError, queryKeys } from '@/lib';
 import { getAccessToken } from '@/lib/auth-token-store';
 
 const EMPTY_BRANCHES: BranchApi[] = [];
@@ -20,6 +20,7 @@ function toErrorStatus(error: unknown): number | undefined {
 }
 
 export function useAdminBranches() {
+    const queryClient = useQueryClient();
     const navigate = useNavigate();
     const tokenPresent = Boolean(getToken());
     const adminKey = queryKeys.branches.admin();
@@ -33,22 +34,19 @@ export function useAdminBranches() {
         if (!tokenPresent) navigate('/login', { replace: true });
     }, [tokenPresent, navigate]);
 
-    const query = useQuery(
-        {
-            queryKey: adminKey,
-            queryFn: async () => {
-                try {
-                    return await branchApi.listarAdmin();
-                } catch (err) {
-                    handleAuthError(toErrorStatus(err));
-                    console.error('Error al cargar sucursales (admin):', err);
-                    throw err;
-                }
-            },
-            enabled: tokenPresent,
+    const query = useQuery({
+        queryKey: adminKey,
+        queryFn: async () => {
+            try {
+                return await branchApi.listarAdmin();
+            } catch (err) {
+                handleAuthError(toErrorStatus(err));
+                console.error('Error al cargar sucursales (admin):', err);
+                throw err;
+            }
         },
-        queryClient
-    );
+        enabled: tokenPresent,
+    });
 
     /** Actualiza la caché admin e invalida el listado público usado en el checkout. */
     const updateCache = useCallback(
@@ -58,7 +56,7 @@ export function useAdminBranches() {
             );
             void queryClient.invalidateQueries({ queryKey: queryKeys.branches.public() });
         },
-        [adminKey]
+        [queryClient, adminKey]
     );
 
     const fail = useCallback(
@@ -71,56 +69,44 @@ export function useAdminBranches() {
         [handleAuthError]
     );
 
-    const createMutation = useMutation(
-        {
-            mutationFn: (datos: CreateBranchRequest) => branchApi.crearAdmin(datos),
-            onSuccess: (created) => {
-                updateCache((prev) => [...prev, created]);
-            },
+    const createMutation = useMutation({
+        mutationFn: (datos: CreateBranchRequest) => branchApi.crearAdmin(datos),
+        onSuccess: (created) => {
+            updateCache((prev) => [...prev, created]);
         },
-        queryClient
-    );
+    });
 
-    const updateMutation = useMutation(
-        {
-            mutationFn: ({ id, datos }: { id: number; datos: UpdateBranchRequest }) =>
-                branchApi.actualizarAdmin(id, datos),
-            onSuccess: (updated) => {
-                updateCache((prev) => prev.map((b) => (b.id === updated.id ? updated : b)));
-            },
+    const updateMutation = useMutation({
+        mutationFn: ({ id, datos }: { id: number; datos: UpdateBranchRequest }) =>
+            branchApi.actualizarAdmin(id, datos),
+        onSuccess: (updated) => {
+            updateCache((prev) => prev.map((b) => (b.id === updated.id ? updated : b)));
         },
-        queryClient
-    );
+    });
 
-    const activateMutation = useMutation(
-        {
-            mutationFn: async (id: number) => {
-                await branchApi.activarAdmin(id);
-                return id;
-            },
-            onSuccess: (id) => {
-                updateCache((prev) =>
-                    prev.map((b) => (b.id === id ? { ...b, activo: true } : b))
-                );
-            },
+    const activateMutation = useMutation({
+        mutationFn: async (id: number) => {
+            await branchApi.activarAdmin(id);
+            return id;
         },
-        queryClient
-    );
+        onSuccess: (id) => {
+            updateCache((prev) =>
+                prev.map((b) => (b.id === id ? { ...b, activo: true } : b))
+            );
+        },
+    });
 
-    const deactivateMutation = useMutation(
-        {
-            mutationFn: async (id: number) => {
-                await branchApi.desactivarAdmin(id);
-                return id;
-            },
-            onSuccess: (id) => {
-                updateCache((prev) =>
-                    prev.map((b) => (b.id === id ? { ...b, activo: false } : b))
-                );
-            },
+    const deactivateMutation = useMutation({
+        mutationFn: async (id: number) => {
+            await branchApi.desactivarAdmin(id);
+            return id;
         },
-        queryClient
-    );
+        onSuccess: (id) => {
+            updateCache((prev) =>
+                prev.map((b) => (b.id === id ? { ...b, activo: false } : b))
+            );
+        },
+    });
 
     const crearSucursal = async (datos: CreateBranchRequest) => {
         try {

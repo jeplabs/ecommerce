@@ -1,6 +1,6 @@
 import { useCallback } from 'react';
-import { useMutation, useQuery } from '@tanstack/react-query';
-import { queryClient, queryKeys } from '@/lib';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { queryKeys } from '@/lib';
 import { useToast } from '@/stores';
 import * as bannerApi from '../api/bannerApi';
 import type {
@@ -30,6 +30,7 @@ export interface UseAdminBannersReturn {
 export function useAdminBanners(
     seccion: BannerSection = 'HERO_CAROUSEL'
 ): UseAdminBannersReturn {
+    const queryClient = useQueryClient();
     const { showSuccess, showError } = useToast();
     const adminQueryKey = queryKeys.banners.admin(seccion);
 
@@ -38,21 +39,18 @@ export function useAdminBanners(
         isLoading: loading,
         error: queryError,
         refetch: queryRefetch,
-    } = useQuery(
-        {
-            queryKey: adminQueryKey,
-            queryFn: async () => {
-                try {
-                    return await bannerApi.listarAdmin(seccion);
-                } catch (err) {
-                    const msg = err instanceof Error ? err.message : 'Error al cargar banners';
-                    showError(msg);
-                    throw err;
-                }
-            },
+    } = useQuery({
+        queryKey: adminQueryKey,
+        queryFn: async () => {
+            try {
+                return await bannerApi.listarAdmin(seccion);
+            } catch (err) {
+                const msg = err instanceof Error ? err.message : 'Error al cargar banners';
+                showError(msg);
+                throw err;
+            }
         },
-        queryClient
-    );
+    });
 
     const banners = data ?? EMPTY_BANNERS;
     const error = queryError
@@ -72,117 +70,102 @@ export function useAdminBanners(
             );
             void queryClient.invalidateQueries({ queryKey: queryKeys.banners.public(seccion) });
         },
-        [adminQueryKey, seccion]
+        [queryClient, adminQueryKey, seccion]
     );
 
-    const createMutation = useMutation(
-        {
-            mutationFn: (datos: CreateBannerRequest) => bannerApi.crearAdmin({ ...datos, seccion }),
-            onSuccess: (created) => {
-                setBannersCache((prev) =>
-                    [...prev, created].sort((a, b) => a.orden - b.orden || a.id - b.id)
-                );
-                showSuccess('Banner creado exitosamente');
-            },
-            onError: (err) => {
-                const msg = err instanceof Error ? err.message : 'No se pudo crear el banner';
-                showError(msg);
-            },
+    const createMutation = useMutation({
+        mutationFn: (datos: CreateBannerRequest) => bannerApi.crearAdmin({ ...datos, seccion }),
+        onSuccess: (created) => {
+            setBannersCache((prev) =>
+                [...prev, created].sort((a, b) => a.orden - b.orden || a.id - b.id)
+            );
+            showSuccess('Banner creado exitosamente');
         },
-        queryClient
-    );
+        onError: (err) => {
+            const msg = err instanceof Error ? err.message : 'No se pudo crear el banner';
+            showError(msg);
+        },
+    });
 
-    const updateMutation = useMutation(
-        {
-            mutationFn: ({ id, datos }: { id: number; datos: UpdateBannerRequest }) =>
-                bannerApi.actualizarAdmin(id, { ...datos, seccion }),
-            onSuccess: (updated) => {
-                setBannersCache((prev) =>
-                    prev
-                        .map((b) => (b.id === updated.id ? updated : b))
-                        .sort((a, b) => a.orden - b.orden || a.id - b.id)
-                );
-                showSuccess('Banner actualizado exitosamente');
-            },
-            onError: (err) => {
-                const msg = err instanceof Error ? err.message : 'No se pudo actualizar el banner';
-                showError(msg);
-            },
+    const updateMutation = useMutation({
+        mutationFn: ({ id, datos }: { id: number; datos: UpdateBannerRequest }) =>
+            bannerApi.actualizarAdmin(id, { ...datos, seccion }),
+        onSuccess: (updated) => {
+            setBannersCache((prev) =>
+                prev
+                    .map((b) => (b.id === updated.id ? updated : b))
+                    .sort((a, b) => a.orden - b.orden || a.id - b.id)
+            );
+            showSuccess('Banner actualizado exitosamente');
         },
-        queryClient
-    );
+        onError: (err) => {
+            const msg = err instanceof Error ? err.message : 'No se pudo actualizar el banner';
+            showError(msg);
+        },
+    });
 
-    const toggleMutation = useMutation(
-        {
-            mutationFn: (id: number) => bannerApi.toggleEstadoAdmin(id),
-            onMutate: (id: number) => {
-                const previousBanners = [...banners];
-                setBannersCache((prev) =>
-                    prev.map((b) => (b.id === id ? { ...b, activo: !b.activo } : b))
-                );
-                return { previousBanners };
-            },
-            onSuccess: (updated) => {
-                setBannersCache((prev) => prev.map((b) => (b.id === updated.id ? updated : b)));
-                showSuccess(
-                    updated.activo
-                        ? 'Campaña activada correctamente'
-                        : 'Campaña pausada correctamente'
-                );
-            },
-            onError: (err, _id, context) => {
-                if (context?.previousBanners) {
-                    setBannersCache(() => context.previousBanners);
-                }
-                const msg =
-                    err instanceof Error ? err.message : 'No se pudo cambiar el estado del banner';
-                showError(msg);
-            },
+    const toggleMutation = useMutation({
+        mutationFn: (id: number) => bannerApi.toggleEstadoAdmin(id),
+        onMutate: (id: number) => {
+            const previousBanners = [...banners];
+            setBannersCache((prev) =>
+                prev.map((b) => (b.id === id ? { ...b, activo: !b.activo } : b))
+            );
+            return { previousBanners };
         },
-        queryClient
-    );
+        onSuccess: (updated) => {
+            setBannersCache((prev) => prev.map((b) => (b.id === updated.id ? updated : b)));
+            showSuccess(
+                updated.activo
+                    ? 'Campaña activada correctamente'
+                    : 'Campaña pausada correctamente'
+            );
+        },
+        onError: (err, _id, context) => {
+            if (context?.previousBanners) {
+                setBannersCache(() => context.previousBanners);
+            }
+            const msg =
+                err instanceof Error ? err.message : 'No se pudo cambiar el estado del banner';
+            showError(msg);
+        },
+    });
 
-    const reorderMutation = useMutation(
-        {
-            mutationFn: (nuevosBanners: BannerApi[]) =>
-                bannerApi.reordenarAdmin(nuevosBanners.map((b) => b.id)),
-            onMutate: (nuevosBanners: BannerApi[]) => {
-                const previousBanners = [...banners];
-                setBannersCache(() => nuevosBanners);
-                return { previousBanners };
-            },
-            onSuccess: (reordered) => {
-                setBannersCache(() => reordered);
-                showSuccess('Orden actualizado');
-            },
-            onError: (err, _vars, context) => {
-                if (context?.previousBanners) {
-                    setBannersCache(() => context.previousBanners);
-                }
-                const msg = err instanceof Error ? err.message : 'No se pudo actualizar el orden';
-                showError(msg);
-            },
+    const reorderMutation = useMutation({
+        mutationFn: (nuevosBanners: BannerApi[]) =>
+            bannerApi.reordenarAdmin(nuevosBanners.map((b) => b.id)),
+        onMutate: (nuevosBanners: BannerApi[]) => {
+            const previousBanners = [...banners];
+            setBannersCache(() => nuevosBanners);
+            return { previousBanners };
         },
-        queryClient
-    );
+        onSuccess: (reordered) => {
+            setBannersCache(() => reordered);
+            showSuccess('Orden actualizado');
+        },
+        onError: (err, _vars, context) => {
+            if (context?.previousBanners) {
+                setBannersCache(() => context.previousBanners);
+            }
+            const msg = err instanceof Error ? err.message : 'No se pudo actualizar el orden';
+            showError(msg);
+        },
+    });
 
-    const deleteMutation = useMutation(
-        {
-            mutationFn: async (id: number) => {
-                await bannerApi.eliminarAdmin(id);
-                return id;
-            },
-            onSuccess: (deletedId) => {
-                setBannersCache((prev) => prev.filter((b) => b.id !== deletedId));
-                showSuccess('Banner eliminado definitivamente');
-            },
-            onError: (err) => {
-                const msg = err instanceof Error ? err.message : 'No se pudo eliminar el banner';
-                showError(msg);
-            },
+    const deleteMutation = useMutation({
+        mutationFn: async (id: number) => {
+            await bannerApi.eliminarAdmin(id);
+            return id;
         },
-        queryClient
-    );
+        onSuccess: (deletedId) => {
+            setBannersCache((prev) => prev.filter((b) => b.id !== deletedId));
+            showSuccess('Banner eliminado definitivamente');
+        },
+        onError: (err) => {
+            const msg = err instanceof Error ? err.message : 'No se pudo eliminar el banner';
+            showError(msg);
+        },
+    });
 
     const createBanner = async (datos: CreateBannerRequest): Promise<boolean> => {
         try {

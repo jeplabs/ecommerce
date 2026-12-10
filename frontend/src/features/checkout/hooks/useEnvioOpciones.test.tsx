@@ -1,5 +1,6 @@
 import { act, renderHook, waitFor } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { createQueryWrapper } from '@/test/utils/createQueryWrapper';
 import { shippingApi } from '../api';
 import { useEnvioOpciones } from './useEnvioOpciones';
 import { mockAuthTokenResponse } from '@/test/msw/fixtures/auth';
@@ -17,7 +18,9 @@ describe('useEnvioOpciones', () => {
     it('carga las opciones de envío y separa retiro en tienda de domicilio', async () => {
         seedAuth();
 
-        const { result } = renderHook(() => useEnvioOpciones(200));
+        const { result } = renderHook(() => useEnvioOpciones(200), {
+            wrapper: createQueryWrapper(),
+        });
 
         await waitFor(() => expect(result.current.loading).toBe(false));
 
@@ -34,7 +37,9 @@ describe('useEnvioOpciones', () => {
         seedAuth();
         const getOpcionesSpy = vi.spyOn(shippingApi, 'getOpciones');
 
-        const { result } = renderHook(() => useEnvioOpciones(100, 'EN_LINEA'));
+        const { result } = renderHook(() => useEnvioOpciones(100, 'EN_LINEA'), {
+            wrapper: createQueryWrapper(),
+        });
 
         await waitFor(() => expect(result.current.loading).toBe(false));
         expect(getOpcionesSpy).toHaveBeenCalledWith(100, 'EN_LINEA');
@@ -61,7 +66,9 @@ describe('useEnvioOpciones', () => {
             new Error('Servicio de envíos caído')
         );
 
-        const { result } = renderHook(() => useEnvioOpciones(100));
+        const { result } = renderHook(() => useEnvioOpciones(100), {
+            wrapper: createQueryWrapper(),
+        });
 
         await waitFor(() => expect(result.current.loading).toBe(false));
 

@@ -1,4 +1,5 @@
 import { useState, useEffect, useCallback, useRef } from 'react';
+import { useQueryClient } from '@tanstack/react-query';
 import { authApi } from '../api/authApi';
 import type { RegisterFormValues, UserRole } from '../types';
 import {
@@ -53,12 +54,20 @@ const REGISTER_FIELD_KEYS = [
  * y Refresh en Cookie HttpOnly con Silent Refresh y sincronización multi-pestaña).
  */
 export function useAuthLogic() {
+    const queryClient = useQueryClient();
     const [isAuthenticated, setIsAuthenticated] = useState(false);
     const [user, setUser] = useState<StoredAuthUser | null>(null);
     const [userRol, setUserRol] = useState<UserRole | string | null>(null);
     const [loading, setLoading] = useState(true);
 
     const lastActivityRef = useRef<number>(Date.now());
+
+    const clearSessionCache = useCallback(() => {
+        setIsAuthenticated(false);
+        setUser(null);
+        setUserRol(null);
+        queryClient.clear();
+    }, [queryClient]);
 
     // 1. Rehidratación de sesión al montar la app (soporta F5 instantáneo y apertura en frío)
     useEffect(() => {
@@ -108,12 +117,10 @@ export function useAuthLogic() {
     // 2. Suscripción a eventos de invalidación local
     useEffect(() => {
         return subscribeSessionInvalidated(() => {
-            setIsAuthenticated(false);
-            setUser(null);
-            setUserRol(null);
             clearAuthTokens();
+            clearSessionCache();
         });
-    }, []);
+    }, [clearSessionCache]);
 
     // 2.1. Suscripción a eventos de renovación exitosa fuera de React (ej. interceptor HTTP fetchWithAuth)
     useEffect(() => {
@@ -128,10 +135,8 @@ export function useAuthLogic() {
     useEffect(() => {
         return subscribeAuthBroadcast(async (message) => {
             if (message.type === 'LOGOUT') {
-                setIsAuthenticated(false);
-                setUser(null);
-                setUserRol(null);
                 clearAuthTokens();
+                clearSessionCache();
             } else if (message.type === 'LOGIN') {
                 const refreshed = await authApi.silentRefresh();
                 if (refreshed) {
@@ -141,7 +146,7 @@ export function useAuthLogic() {
                 }
             }
         });
-    }, []);
+    }, [clearSessionCache]);
 
     // 4. Sincronización multi-pestaña ante cierre de sesión en otra pestaña
     useEffect(() => {
@@ -149,15 +154,13 @@ export function useAuthLogic() {
 
         const onStorage = (e: StorageEvent) => {
             if (e.key === 'has_session' && !e.newValue) {
-                setIsAuthenticated(false);
-                setUser(null);
-                setUserRol(null);
                 clearAuthTokens();
+                clearSessionCache();
             }
         };
         window.addEventListener('storage', onStorage);
         return () => window.removeEventListener('storage', onStorage);
-    }, []);
+    }, [clearSessionCache]);
 
     // 5. Detector ligero de actividad del usuario en el DOM (throttle de 30 segundos)
     useEffect(() => {
@@ -342,11 +345,9 @@ export function useAuthLogic() {
         } finally {
             clearAuthStorage();
             broadcastAuthEvent({ type: 'LOGOUT' });
-            setIsAuthenticated(false);
-            setUser(null);
-            setUserRol(null);
+            clearSessionCache();
         }
-    }, []);
+    }, [clearSessionCache]);
 
     const logoutAll = useCallback(async () => {
         try {
@@ -356,11 +357,9 @@ export function useAuthLogic() {
         } finally {
             clearAuthStorage();
             broadcastAuthEvent({ type: 'LOGOUT' });
-            setIsAuthenticated(false);
-            setUser(null);
-            setUserRol(null);
+            clearSessionCache();
         }
-    }, []);
+    }, [clearSessionCache]);
 
     const desactivarUsuario = useCallback(
         async (id: number): Promise<UserActionResult> => {

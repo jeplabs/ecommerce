@@ -1,7 +1,9 @@
 import { renderHook, waitFor } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
+import { QueryClientProvider } from '@tanstack/react-query';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ReactNode } from 'react';
+import { createAppQueryClient } from '@/lib/react-query';
 import { mockAdminAuthTokenResponse } from '@/test/msw/fixtures/auth';
 
 const navigateMock = vi.fn();
@@ -18,8 +20,13 @@ import { authApi } from '@/features/auth';
 import { useAdminUsersList } from './useAdminUsersList';
 
 function createWrapper() {
+    const queryClient = createAppQueryClient();
     return function Wrapper({ children }: { children: ReactNode }) {
-        return <MemoryRouter>{children}</MemoryRouter>;
+        return (
+            <QueryClientProvider client={queryClient}>
+                <MemoryRouter>{children}</MemoryRouter>
+            </QueryClientProvider>
+        );
     };
 }
 

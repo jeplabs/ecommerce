@@ -1,5 +1,6 @@
 import { renderHook, act, waitFor } from '@testing-library/react';
 import { describe, expect, it, vi, beforeEach } from 'vitest';
+import { createQueryWrapper } from '@/test/utils/createQueryWrapper';
 import { useAdminBanners } from './useAdminBanners';
 import * as bannerApi from '../api/bannerApi';
 import type { BannerApi } from '../types';
@@ -52,7 +53,9 @@ describe('useAdminBanners', () => {
     });
 
     it('carga los banners al inicializar', async () => {
-        const { result } = renderHook(() => useAdminBanners('HERO_CAROUSEL'));
+        const { result } = renderHook(() => useAdminBanners('HERO_CAROUSEL'), {
+            wrapper: createQueryWrapper(),
+        });
 
         expect(result.current.loading).toBe(true);
 
@@ -82,7 +85,9 @@ describe('useAdminBanners', () => {
 
         vi.spyOn(bannerApi, 'crearAdmin').mockResolvedValue(nuevo);
 
-        const { result } = renderHook(() => useAdminBanners('HERO_CAROUSEL'));
+        const { result } = renderHook(() => useAdminBanners('HERO_CAROUSEL'), {
+            wrapper: createQueryWrapper(),
+        });
 
         await waitFor(() => {
             expect(result.current.loading).toBe(false);
@@ -111,7 +116,9 @@ describe('useAdminBanners', () => {
 
         vi.spyOn(bannerApi, 'toggleEstadoAdmin').mockResolvedValue(bannerActualizado);
 
-        const { result } = renderHook(() => useAdminBanners('HERO_CAROUSEL'));
+        const { result } = renderHook(() => useAdminBanners('HERO_CAROUSEL'), {
+            wrapper: createQueryWrapper(),
+        });
 
         await waitFor(() => {
             expect(result.current.loading).toBe(false);
@@ -135,7 +142,9 @@ describe('useAdminBanners', () => {
             { ...mockBanners[0]!, orden: 2 },
         ]);
 
-        const { result } = renderHook(() => useAdminBanners('HERO_CAROUSEL'));
+        const { result } = renderHook(() => useAdminBanners('HERO_CAROUSEL'), {
+            wrapper: createQueryWrapper(),
+        });
 
         await waitFor(() => {
             expect(result.current.loading).toBe(false);
@@ -158,7 +167,9 @@ describe('useAdminBanners', () => {
     it('elimina un banner de la lista', async () => {
         vi.spyOn(bannerApi, 'eliminarAdmin').mockResolvedValue();
 
-        const { result } = renderHook(() => useAdminBanners('HERO_CAROUSEL'));
+        const { result } = renderHook(() => useAdminBanners('HERO_CAROUSEL'), {
+            wrapper: createQueryWrapper(),
+        });
 
         await waitFor(() => {
             expect(result.current.loading).toBe(false);

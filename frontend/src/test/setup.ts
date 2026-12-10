@@ -18,12 +18,14 @@ import { server } from './msw/server';
 import { clearAuthTokens } from '@/lib/auth-token-store';
 import { resetQueryClientCache } from '@/lib/react-query';
 import { resetToastStore } from '@/stores/toast-store';
-import { resetFavoritesStore } from '@/features/favorites/store/favorites-store';
 import { resetCartUiStore } from '@/features/cart/store/cart-ui-store';
 
 beforeAll(() => {
     if (typeof Element.prototype.scrollTo !== 'function') {
         Element.prototype.scrollTo = () => {};
+    }
+    if (typeof Element.prototype.scrollIntoView !== 'function') {
+        Element.prototype.scrollIntoView = () => {};
     }
     if (typeof window.scrollTo !== 'function') {
         window.scrollTo = () => {};
@@ -52,7 +54,6 @@ afterEach(() => {
     clearAuthTokens();
     resetQueryClientCache();
     resetToastStore();
-    resetFavoritesStore();
     resetCartUiStore();
     localStorage.clear();
     sessionStorage.clear();

@@ -1,8 +1,8 @@
 import { useCallback, useEffect, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
-import { keepPreviousData, useMutation, useQuery } from '@tanstack/react-query';
+import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { productsAdminApi, type ProductMutationResult } from '@/features/catalog';
-import { ApiError, getAccessToken, queryClient, queryKeys, redirectUnauthorized } from '@/lib';
+import { ApiError, getAccessToken, queryKeys, redirectUnauthorized } from '@/lib';
 import type { AdminProductSort, AdminProductStatusFilter, UseAdminProductsResult } from '../types';
 
 const DEFAULT_PAGE_SIZE = 24;
@@ -26,6 +26,7 @@ const hasToken = () => Boolean(getAccessToken());
  * con filtros por búsqueda (nombre/SKU), categoría y estado.
  */
 export function useAdminProducts(initialPageSize = DEFAULT_PAGE_SIZE): UseAdminProductsResult {
+    const queryClient = useQueryClient();
     const navigate = useNavigate();
     const [searchParams] = useSearchParams();
     const urlCategoriaParam = searchParams.get('categoriaId');
@@ -73,33 +74,27 @@ export function useAdminProducts(initialPageSize = DEFAULT_PAGE_SIZE): UseAdminP
         sort: sort || undefined,
     };
 
-    const query = useQuery(
-        {
-            queryKey: queryKeys.products.adminList(params),
-            queryFn: async () => {
-                try {
-                    return await productsAdminApi.getAdminPage(params);
-                } catch (err) {
-                    if (err instanceof ApiError) redirectUnauthorized(err.status, navigate);
-                    console.error('Error al cargar productos admin:', err);
-                    throw err;
-                }
-            },
-            enabled: tokenPresent,
-            placeholderData: keepPreviousData,
+    const query = useQuery({
+        queryKey: queryKeys.products.adminList(params),
+        queryFn: async () => {
+            try {
+                return await productsAdminApi.getAdminPage(params);
+            } catch (err) {
+                if (err instanceof ApiError) redirectUnauthorized(err.status, navigate);
+                console.error('Error al cargar productos admin:', err);
+                throw err;
+            }
         },
-        queryClient
-    );
+        enabled: tokenPresent,
+        placeholderData: keepPreviousData,
+    });
 
-    const deleteMutation = useMutation(
-        {
-            mutationFn: (id: number) => productsAdminApi.deleteProduct(id),
-            onSuccess: async () => {
-                await queryClient.invalidateQueries({ queryKey: queryKeys.products.all });
-            },
+    const deleteMutation = useMutation({
+        mutationFn: (id: number) => productsAdminApi.deleteProduct(id),
+        onSuccess: async () => {
+            await queryClient.invalidateQueries({ queryKey: queryKeys.products.all });
         },
-        queryClient
-    );
+    });
 
     const productos = query.error ? [] : (query.data?.content ?? []);
     const totalElements = query.error ? 0 : (query.data?.totalElements ?? 0);

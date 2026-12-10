@@ -1,4 +1,5 @@
 import { useCart } from '@/app/providers';
+import { useCartCountdown } from '../../store/cart-ui-store';
 import { useToast } from '@/stores';
 import clsx from 'clsx';
 import styles from './CartExpirationBanner.module.css';
@@ -10,7 +11,8 @@ function formatTimer(seconds: number): string {
 }
 
 export default function CartExpirationBanner() {
-    const { expiracion, segundosRestantes, renovarCart, loading, isEmpty } = useCart();
+    const { expiracion, renovarCart, loading, isEmpty } = useCart();
+    const segundosRestantes = useCartCountdown();
     const { showSuccess, showError } = useToast();
 
     if (isEmpty || !expiracion || segundosRestantes === null || segundosRestantes <= 0) {

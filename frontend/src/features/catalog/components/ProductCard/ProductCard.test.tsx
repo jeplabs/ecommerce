@@ -1,10 +1,11 @@
+import { QueryClientProvider } from '@tanstack/react-query';
 import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { MemoryRouter } from 'react-router-dom';
 import { ProductCard } from './ProductCard';
 import { mockProduct } from '@/test/msw/fixtures/products';
-import { useFavoritesStore } from '@/features/favorites';
+import { createAppQueryClient, queryKeys } from '@/lib';
 
 const mockUseAuth = vi.fn(() => ({
     isAuthenticated: true,
@@ -12,6 +13,10 @@ const mockUseAuth = vi.fn(() => ({
 }));
 
 vi.mock('@/app/providers', () => ({
+    useAuth: () => mockUseAuth(),
+}));
+
+vi.mock('@/app/providers/useAuth', () => ({
     useAuth: () => mockUseAuth(),
 }));
 
@@ -58,60 +63,69 @@ describe('ProductCard (BPR)', () => {
     });
 
     it('renderiza botón de favoritos cuando se proporciona product y showFavorite es true', () => {
-        useFavoritesStore.setState({ favoriteIds: new Set([mockProduct.id]) });
+        const queryClient = createAppQueryClient();
+        queryClient.setQueryData(queryKeys.favorites.ids(), [mockProduct.id]);
 
         render(
-            <MemoryRouter>
-                <ProductCard
-                    product={mockProduct}
-                    imageSrc="/img.png"
-                    title={mockProduct.nombre}
-                    price={mockProduct.precioVenta}
-                    stock={mockProduct.stock}
-                    showFavorite={true}
-                />
-            </MemoryRouter>
+            <QueryClientProvider client={queryClient}>
+                <MemoryRouter>
+                    <ProductCard
+                        product={mockProduct}
+                        imageSrc="/img.png"
+                        title={mockProduct.nombre}
+                        price={mockProduct.precioVenta}
+                        stock={mockProduct.stock}
+                        showFavorite={true}
+                    />
+                </MemoryRouter>
+            </QueryClientProvider>
         );
 
         expect(screen.getByRole('button', { name: /quitar de favoritos/i })).toBeInTheDocument();
     });
 
     it('no renderiza botón de favoritos cuando showFavorite es false', () => {
+        const queryClient = createAppQueryClient();
         render(
-            <MemoryRouter>
-                <ProductCard
-                    product={mockProduct}
-                    imageSrc="/img.png"
-                    title={mockProduct.nombre}
-                    price={mockProduct.precioVenta}
-                    stock={mockProduct.stock}
-                    showFavorite={false}
-                />
-            </MemoryRouter>
+            <QueryClientProvider client={queryClient}>
+                <MemoryRouter>
+                    <ProductCard
+                        product={mockProduct}
+                        imageSrc="/img.png"
+                        title={mockProduct.nombre}
+                        price={mockProduct.precioVenta}
+                        stock={mockProduct.stock}
+                        showFavorite={false}
+                    />
+                </MemoryRouter>
+            </QueryClientProvider>
         );
 
         expect(screen.queryByRole('button', { name: /favoritos/i })).not.toBeInTheDocument();
     });
 
     it('oculta botón Agregar y Favoritos para ROLE_ADMIN manteniendo visible Ver producto', () => {
+        const queryClient = createAppQueryClient();
         mockUseAuth.mockReturnValue({
             isAuthenticated: true,
             userRol: 'ROLE_ADMIN',
         });
 
         render(
-            <MemoryRouter>
-                <ProductCard
-                    product={mockProduct}
-                    imageSrc="/img.png"
-                    title={mockProduct.nombre}
-                    price={mockProduct.precioVenta}
-                    stock={mockProduct.stock}
-                    onAddToCart={vi.fn()}
-                    onAction={vi.fn()}
-                    showFavorite={true}
-                />
-            </MemoryRouter>
+            <QueryClientProvider client={queryClient}>
+                <MemoryRouter>
+                    <ProductCard
+                        product={mockProduct}
+                        imageSrc="/img.png"
+                        title={mockProduct.nombre}
+                        price={mockProduct.precioVenta}
+                        stock={mockProduct.stock}
+                        onAddToCart={vi.fn()}
+                        onAction={vi.fn()}
+                        showFavorite={true}
+                    />
+                </MemoryRouter>
+            </QueryClientProvider>
         );
 
         expect(

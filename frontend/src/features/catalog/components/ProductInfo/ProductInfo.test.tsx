@@ -2,6 +2,7 @@ import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router-dom';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { createQueryWrapper } from '@/test/utils/createQueryWrapper';
 import { mockProduct } from '@/test/msw/fixtures/products';
 import { ProductInfo } from './ProductInfo';
 
@@ -22,6 +23,10 @@ vi.mock('react-router-dom', async () => {
 });
 
 vi.mock('@/app/providers', () => ({
+    useAuth: () => mockUseAuth(),
+}));
+
+vi.mock('@/app/providers/useAuth', () => ({
     useAuth: () => mockUseAuth(),
 }));
 
@@ -52,7 +57,8 @@ describe('ProductInfo', () => {
                     precioFormateado="Q99.99"
                     onAddToCart={onAddToCart}
                 />
-            </MemoryRouter>
+            </MemoryRouter>,
+            { wrapper: createQueryWrapper() }
         );
 
         await user.click(screen.getByRole('button', { name: 'Aumentar cantidad' }));
@@ -80,7 +86,8 @@ describe('ProductInfo', () => {
                     precioFormateado="Q99.99"
                     onAddToCart={onAddToCart}
                 />
-            </MemoryRouter>
+            </MemoryRouter>,
+            { wrapper: createQueryWrapper() }
         );
 
         await user.click(screen.getByRole('button', { name: 'Añadir al Carrito' }));
@@ -103,7 +110,8 @@ describe('ProductInfo', () => {
                     precioFormateado="Q99.99"
                     onAddToCart={vi.fn()}
                 />
-            </MemoryRouter>
+            </MemoryRouter>,
+            { wrapper: createQueryWrapper() }
         );
 
         expect(screen.queryByRole('button', { name: 'Disminuir cantidad' })).not.toBeInTheDocument();

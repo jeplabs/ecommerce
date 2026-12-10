@@ -1,6 +1,6 @@
 import { useCallback } from 'react';
 import { useQuery } from '@tanstack/react-query';
-import { queryClient, queryKeys } from '@/lib';
+import { queryKeys } from '@/lib';
 import * as bannerApi from '../api/bannerApi';
 import type { BannerApi, BannerSection } from '../types';
 
@@ -21,13 +21,10 @@ export function usePublicBanners(
         isLoading,
         error: queryError,
         refetch: queryRefetch,
-    } = useQuery(
-        {
-            queryKey: queryKeys.banners.public(seccion),
-            queryFn: () => bannerApi.listarVigentes(seccion),
-        },
-        queryClient
-    );
+    } = useQuery({
+        queryKey: queryKeys.banners.public(seccion),
+        queryFn: () => bannerApi.listarVigentes(seccion),
+    });
 
     const refetch = useCallback(async () => {
         await queryRefetch();

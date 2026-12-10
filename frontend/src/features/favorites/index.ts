@@ -1,6 +1,11 @@
 export * from './api/favoritesApi';
-export * from './hooks/useFavoritesLogic';
-export { useFavorites, type FavoritesContextValue } from './hooks/useFavorites';
-export * from './store/favorites-store';
+export {
+    FAVORITES_DEFAULT_PAGE_SIZE,
+    useFavorites,
+    useIsProductFavorite,
+    useRemoveFavorite,
+    useToggleFavorite,
+    type UseFavoritesResult,
+} from './hooks/useFavorites';
 export * from './types';
 export * from './components';

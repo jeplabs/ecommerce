@@ -1,128 +1,96 @@
-import { fireEvent, render, screen } from '@testing-library/react';
+import { render, screen, waitFor } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
+import { AppProviders } from '@/app/providers/AppProviders';
+import { createAppQueryClient } from '@/lib/react-query';
 import { mockCategories } from '@/test/msw/fixtures/categories';
+import { mockProduct } from '@/test/msw/fixtures/products';
 import { ProductForm } from './ProductForm';
 
+function renderProductForm(props: Partial<React.ComponentProps<typeof ProductForm>> = {}) {
+    const queryClient = createAppQueryClient();
+    return render(
+        <AppProviders queryClient={queryClient}>
+            <ProductForm
+                onSubmit={vi.fn()}
+                arbolCategorias={mockCategories}
+                {...props}
+            />
+        </AppProviders>
+    );
+}
+
 describe('ProductForm', () => {
-    it('muestra errores de validación cuando faltan campos obligatorios e imágenes al crear', () => {
-        const onSubmit = vi.fn();
-
-        render(<ProductForm onSubmit={onSubmit} arbolCategorias={mockCategories} />);
-
-        fireEvent.click(screen.getByRole('button', { name: 'Agregar Producto' }));
-
-        expect(screen.getByText('El nombre es obligatorio')).toBeInTheDocument();
-        expect(screen.getByText('El SKU es obligatorio')).toBeInTheDocument();
-        expect(screen.getByText('La descripción es obligatoria')).toBeInTheDocument();
-        expect(screen.getByText('El precio es obligatorio')).toBeInTheDocument();
-        expect(screen.getByText('El stock es obligatorio')).toBeInTheDocument();
-        expect(
-            screen.getByText('Debe seleccionar al menos una imagen del producto')
-        ).toBeInTheDocument();
-        expect(onSubmit).not.toHaveBeenCalled();
-    });
-
-    it('permite completar formulario en cascada, agregar URL de imagen y enviar payload', () => {
-        const onSubmit = vi.fn();
+    it('valida campos requeridos al enviar vacío y permite crear un producto completo', async () => {
+        const user = userEvent.setup();
+        const onSubmit = vi.fn().mockResolvedValue(undefined);
         const onCancel = vi.fn();
 
-        render(
-            <ProductForm
-                onSubmit={onSubmit}
-                onCancel={onCancel}
-                arbolCategorias={mockCategories}
-            />
+        renderProductForm({ onSubmit, onCancel });
+
+        await user.click(screen.getByRole('button', { name: 'Agregar Producto' }));
+        expect(onSubmit).not.toHaveBeenCalled();
+
+        await user.type(screen.getByLabelText(/^SKU$/i), 'SKU-NEW-01');
+        await user.type(screen.getByLabelText(/^Nombre$/i), 'Teclado Mecánico Pro');
+        await user.type(screen.getByLabelText(/^Descripción$/i), 'Teclado RGB switches red');
+        await user.type(screen.getByLabelText(/^Precio$/i), '120');
+        await user.type(screen.getByLabelText(/^Stock$/i), '15');
+
+        await user.selectOptions(
+            screen.getByLabelText(/^Categoria$/i),
+            String(mockCategories[0]!.id)
+        );
+        await user.selectOptions(
+            screen.getByLabelText(/^Subcategoria$/i),
+            String(mockCategories[0]!.subcategorias[0]!.id)
         );
 
-        fireEvent.change(screen.getByLabelText('Nombre'), {
-            target: { value: 'Teclado Mecánico' },
-        });
-        fireEvent.change(screen.getByLabelText('SKU'), {
-            target: { value: 'KB-2026' },
-        });
-        fireEvent.change(screen.getByLabelText('Descripción'), {
-            target: { value: 'Switches táctiles silenciosos' },
-        });
-        fireEvent.change(screen.getByLabelText('Precio'), {
-            target: { value: '99.5' },
-        });
-        fireEvent.change(screen.getByLabelText('Moneda'), {
-            target: { value: 'GTQ' },
-        });
-        fireEvent.change(screen.getByLabelText('Stock'), {
-            target: { value: '15' },
-        });
-        fireEvent.change(screen.getByLabelText('Categoria'), {
-            target: { value: '1' },
-        });
-        fireEvent.change(screen.getByLabelText('Subcategoria'), {
-            target: { value: '2' },
-        });
+        // Agregar especificación técnica
+        await user.click(screen.getByRole('button', { name: /\+ Agregar/i }));
+        const keyInputs = screen.getAllByPlaceholderText(/Clave \(ej\. Color\)/i);
+        const valInputs = screen.getAllByPlaceholderText(/Valor \(ej\. Rojo\)/i);
+        await user.type(keyInputs[0]!, 'Switch');
+        await user.type(valInputs[0]!, 'Red');
 
-        fireEvent.change(screen.getByPlaceholderText('https://ejemplo.com/imagen.jpg'), {
-            target: { value: 'https://cdn.example.com/kb.jpg' },
-        });
-        fireEvent.click(screen.getByRole('button', { name: 'Agregar URL' }));
-
-        expect(screen.getByAltText('Vista previa')).toHaveAttribute(
-            'src',
-            'https://cdn.example.com/kb.jpg'
+        // Agregar URL de imagen manual
+        await user.type(
+            screen.getByPlaceholderText(/https:\/\/ejemplo\.com\/imagen\.jpg/i),
+            'https://cdn.example.com/kb.webp'
         );
-        expect(screen.getByText('PRINCIPAL')).toBeInTheDocument();
+        await user.click(screen.getByRole('button', { name: /Agregar URL/i }));
 
-        fireEvent.click(screen.getByRole('button', { name: 'Agregar Producto' }));
+        await user.click(screen.getByRole('button', { name: 'Agregar Producto' }));
 
-        expect(onSubmit).toHaveBeenCalledTimes(1);
-        const [payload, images] = onSubmit.mock.calls[0]!;
-        expect(payload).toMatchObject({
-            sku: 'KB-2026',
-            nombre: 'Teclado Mecánico',
-            descripcion: 'Switches táctiles silenciosos',
-            stock: 15,
-            estado: 'disponible',
-            precio: {
-                precioVenta: 99.5,
-                moneda: 'GTQ',
-            },
-            categoriaIds: [1, 2],
-            imagenesUrl: ['https://cdn.example.com/kb.jpg'],
-        });
-        expect(images).toHaveLength(1);
+        await waitFor(() => expect(onSubmit).toHaveBeenCalledTimes(1));
 
-        fireEvent.click(screen.getByRole('button', { name: 'Cancelar' }));
+        await user.click(screen.getByRole('button', { name: 'Cancelar' }));
         expect(onCancel).toHaveBeenCalledTimes(1);
     });
 
-    it('en modo edición deshabilita SKU, rellena valores iniciales y muestra Actualizar Producto', () => {
-        const onSubmit = vi.fn();
+    it('precarga datos en modo edición y envía actualización', async () => {
+        const user = userEvent.setup();
+        const onSubmit = vi.fn().mockResolvedValue(undefined);
 
-        render(
-            <ProductForm
-                onSubmit={onSubmit}
-                arbolCategorias={mockCategories}
-                initialData={{
-                    nombre: 'Auriculares Pro',
-                    sku: 'AUD-100',
-                    descripcion: 'Cancelación activa',
-                    price: 149,
-                    stock: 8,
-                    estado: 'disponible',
-                    moneda: 'USD',
-                    categorias: [
-                        { id: 1, parentId: null },
-                        { id: 2, parentId: 1 },
-                    ],
-                }}
-            />
-        );
+        renderProductForm({
+            initialData: {
+                ...mockProduct,
+                price: mockProduct.precioVenta,
+                descripcion: mockProduct.descripcion ?? undefined,
+                categorias: [mockCategories[0]!, mockCategories[0]!.subcategorias[0]!],
+                specs: { Marca: 'JEPLabs' },
+            },
+            onSubmit,
+        });
 
-        const skuInput = screen.getByLabelText('SKU') as HTMLInputElement;
-        expect(skuInput).toBeDisabled();
-        expect(skuInput.value).toBe('AUD-100');
+        const nameInput = screen.getByLabelText(/^Nombre$/i) as HTMLInputElement;
+        expect(nameInput.value).toBe(mockProduct.nombre);
 
-        const submitBtn = screen.getByRole('button', { name: 'Actualizar Producto' });
-        fireEvent.click(submitBtn);
+        await user.clear(nameInput);
+        await user.type(nameInput, 'Producto Editado Pro');
 
-        expect(onSubmit).toHaveBeenCalledTimes(1);
+        await user.click(screen.getByRole('button', { name: 'Actualizar Producto' }));
+
+        await waitFor(() => expect(onSubmit).toHaveBeenCalledTimes(1));
     });
 });

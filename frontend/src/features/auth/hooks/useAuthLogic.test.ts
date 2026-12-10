@@ -1,5 +1,7 @@
 import { act, renderHook, waitFor } from '@testing-library/react';
 import { beforeEach, describe, expect, it } from 'vitest';
+import { createAppQueryClient, queryKeys } from '@/lib';
+import { createQueryWrapper } from '@/test/utils/createQueryWrapper';
 import { useAuthLogic } from './useAuthLogic';
 import { getAccessToken, clearAuthTokens } from '@/lib/auth-token-store';
 import {
@@ -19,7 +21,7 @@ describe('useAuthLogic', () => {
     });
 
     it('login de cliente persiste sesión en memoria/sessionStorage y bandera has_session', async () => {
-        const { result } = renderHook(() => useAuthLogic());
+        const { result } = renderHook(() => useAuthLogic(), { wrapper: createQueryWrapper() });
 
         await waitFor(() => expect(result.current.loading).toBe(false));
 
@@ -44,7 +46,7 @@ describe('useAuthLogic', () => {
     });
 
     it('login de admin persiste rol admin y token en memoria', async () => {
-        const { result } = renderHook(() => useAuthLogic());
+        const { result } = renderHook(() => useAuthLogic(), { wrapper: createQueryWrapper() });
 
         await waitFor(() => expect(result.current.loading).toBe(false));
 
@@ -64,7 +66,7 @@ describe('useAuthLogic', () => {
     });
 
     it('register de cliente devuelve éxito', async () => {
-        const { result } = renderHook(() => useAuthLogic());
+        const { result } = renderHook(() => useAuthLogic(), { wrapper: createQueryWrapper() });
 
         await waitFor(() => expect(result.current.loading).toBe(false));
 
@@ -79,7 +81,7 @@ describe('useAuthLogic', () => {
 
     it('register y login con el mismo usuario dejan sesión activa', async () => {
         const email = 'hook.register-login@example.com';
-        const { result } = renderHook(() => useAuthLogic());
+        const { result } = renderHook(() => useAuthLogic(), { wrapper: createQueryWrapper() });
 
         await waitFor(() => expect(result.current.loading).toBe(false));
 
@@ -102,16 +104,22 @@ describe('useAuthLogic', () => {
         expect(result.current.userRol).toBe('ROLE_CUSTOMER');
     });
 
-    it('logout limpia la sesión local y el backend', async () => {
+    it('logout limpia la sesión local, la caché de TanStack Query y el backend', async () => {
         sessionStorage.setItem('auth_access_token', mockAuthTokenResponse.token);
         localStorage.setItem('has_session', '1');
         localStorage.setItem('rol', 'ROLE_CUSTOMER');
         localStorage.setItem('user', JSON.stringify({ email: MOCK_LOGIN_EMAIL }));
 
-        const { result } = renderHook(() => useAuthLogic());
+        const queryClient = createAppQueryClient();
+        queryClient.setQueryData(queryKeys.favorites.ids(), [1, 2, 3]);
+
+        const { result } = renderHook(() => useAuthLogic(), {
+            wrapper: createQueryWrapper(queryClient),
+        });
 
         await waitFor(() => expect(result.current.loading).toBe(false));
         expect(result.current.isAuthenticated).toBe(true);
+        expect(queryClient.getQueryData(queryKeys.favorites.ids())).toEqual([1, 2, 3]);
 
         await act(async () => {
             await result.current.logout();
@@ -125,6 +133,7 @@ describe('useAuthLogic', () => {
         expect(localStorage.getItem('user')).toBeNull();
         expect(result.current.isAuthenticated).toBe(false);
         expect(result.current.userRol).toBeNull();
+        expect(queryClient.getQueryData(queryKeys.favorites.ids())).toBeUndefined();
     });
 
     it('logoutAll limpia la sesión local, todas las sesiones y desautentica al usuario', async () => {
@@ -133,7 +142,7 @@ describe('useAuthLogic', () => {
         localStorage.setItem('rol', 'ROLE_CUSTOMER');
         localStorage.setItem('user', JSON.stringify({ email: MOCK_LOGIN_EMAIL }));
 
-        const { result } = renderHook(() => useAuthLogic());
+        const { result } = renderHook(() => useAuthLogic(), { wrapper: createQueryWrapper() });
 
         await waitFor(() => expect(result.current.loading).toBe(false));
         expect(result.current.isAuthenticated).toBe(true);
@@ -155,7 +164,7 @@ describe('useAuthLogic', () => {
     it('rehidrata sesión vía silentRefresh si existe has_session y ejecuta activarUsuario / desactivarUsuario', async () => {
         localStorage.setItem('has_session', '1');
 
-        const { result } = renderHook(() => useAuthLogic());
+        const { result } = renderHook(() => useAuthLogic(), { wrapper: createQueryWrapper() });
 
         await waitFor(() => {
             expect(result.current.loading).toBe(false);

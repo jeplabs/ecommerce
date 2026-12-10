@@ -38,8 +38,21 @@ export const queryKeys = {
     },
     orders: {
         all: ['orders'] as const,
+        myList: (page: number, size: number) =>
+            [...queryKeys.orders.all, 'mine', page, size] as const,
+        myDetail: (id: number) => [...queryKeys.orders.all, 'detail', id] as const,
         adminList: (params: Record<string, unknown>) =>
             [...queryKeys.orders.all, 'admin', params] as const,
+    },
+    profile: {
+        all: ['profile'] as const,
+        me: () => [...queryKeys.profile.all, 'me'] as const,
+        addresses: () => [...queryKeys.profile.all, 'addresses'] as const,
+    },
+    shipping: {
+        all: ['shipping'] as const,
+        options: (subtotal: number, formaPagoEnvio: string) =>
+            [...queryKeys.shipping.all, 'options', subtotal, formaPagoEnvio] as const,
     },
     cart: {
         all: ['cart'] as const,
@@ -49,5 +62,14 @@ export const queryKeys = {
         ids: () => [...queryKeys.favorites.all, 'ids'] as const,
         page: (page: number, size: number) =>
             [...queryKeys.favorites.all, 'page', page, size] as const,
+    },
+    users: {
+        all: ['users'] as const,
+        adminList: () => [...queryKeys.users.all, 'admin'] as const,
+        adminDetail: (id: number) => [...queryKeys.users.all, 'admin', id] as const,
+    },
+    dashboard: {
+        all: ['dashboard'] as const,
+        stats: () => [...queryKeys.dashboard.all, 'stats'] as const,
     },
 };

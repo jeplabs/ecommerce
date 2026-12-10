@@ -1,4 +1,3 @@
-import { useEffect } from 'react';
 import { useNavigate, Link } from 'react-router-dom';
 import { useProducts } from '@/features/catalog';
 import { useFavorites } from '@/features/favorites';
@@ -19,14 +18,9 @@ export function FavoritesList() {
         setPage,
         totalPages,
         totalElements,
-        reloadFavorites,
     } = useFavorites();
     const { productos } = useProducts();
     const { showError } = useToast();
-
-    useEffect(() => {
-        void reloadFavorites();
-    }, [reloadFavorites]);
 
     const handleRemove = async (productId: number, nombre: string) => {
         try {

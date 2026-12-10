@@ -1,7 +1,9 @@
 import { useState, useEffect, useCallback } from 'react';
-import { useNavigate } from 'react-router-dom';import { useToast } from '@/stores';
+import { useNavigate } from 'react-router-dom';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useToast } from '@/stores';
 import { authApi, type UserApi, type UserRole } from '@/features/auth';
-import { ApiError, getAccessToken, redirectUnauthorized } from '@/lib';
+import { ApiError, getAccessToken, queryKeys, redirectUnauthorized } from '@/lib';
 import type { AdminActionResult, UseAdminUserResult } from '../types';
 
 const getToken = () =>
@@ -22,16 +24,15 @@ function parseUserId(userId: string | number | undefined): number | null {
 }
 
 /**
- * Detalle y actualización de rol de un usuario (admin).
- * Centraliza efectos, token y errores de sesión.
+ * Detalle y actualización de rol de un usuario (admin) gestionado con TanStack Query.
  */
 export function useAdminUser(userId: string | number | undefined): UseAdminUserResult {
+    const queryClient = useQueryClient();
     const navigate = useNavigate();
     const { showSuccess, showError } = useToast();
-    const [user, setUser] = useState<UserApi | null>(null);
-    const [rol, setRol] = useState<UserRole | ''>('');
-    const [loading, setLoading] = useState(true);
-    const [saving, setSaving] = useState(false);
+    const numericId = parseUserId(userId);
+    const tokenPresent = Boolean(getToken());
+    const [draft, setDraft] = useState<{ userId: number | null; rol: UserRole | '' } | null>(null);
 
     const handleAuthError = useCallback(
         (status: number | undefined) => redirectUnauthorized(status, navigate),
@@ -39,45 +40,50 @@ export function useAdminUser(userId: string | number | undefined): UseAdminUserR
     );
 
     useEffect(() => {
-        const numericId = parseUserId(userId);
-        if (numericId == null) {
-            setLoading(false);
-            return;
-        }
-
-        if (!getToken()) {
+        if (numericId != null && !tokenPresent) {
             navigate('/login', { replace: true });
-            setLoading(false);
-            return;
         }
+    }, [numericId, tokenPresent, navigate]);
 
-        let cancelled = false;
+    const enabled = numericId != null && tokenPresent;
 
-        (async () => {
-            setLoading(true);
+    const userQuery = useQuery<UserApi>({
+        queryKey: queryKeys.users.adminDetail(numericId ?? 0),
+        queryFn: async () => {
             try {
-                const data = await authApi.getUsuarioById(numericId);
-                if (cancelled) return;
-                setUser(data);
-                setRol(data.rol || '');
+                return await authApi.getUsuarioById(numericId!);
             } catch (err) {
-                if (cancelled) return;
-                if (handleAuthError(toErrorStatus(err))) {
-                    return;
+                if (!handleAuthError(toErrorStatus(err))) {
+                    showError(toErrorMessage(err));
+                    navigate('/admin/users', { replace: true });
                 }
-                showError(toErrorMessage(err));
-                navigate('/admin/users', { replace: true });
-            } finally {
-                if (!cancelled) {
-                    setLoading(false);
-                }
+                throw err;
             }
-        })();
+        },
+        enabled,
+    });
 
-        return () => {
-            cancelled = true;
-        };
-    }, [userId, navigate, handleAuthError, showError]);
+    const user = enabled ? (userQuery.data ?? null) : null;
+    const rol: UserRole | '' =
+        draft && draft.userId === numericId ? draft.rol : (user?.rol || '');
+
+    const setRol = useCallback(
+        (nextRol: UserRole | '') => {
+            setDraft({ userId: numericId, rol: nextRol });
+        },
+        [numericId]
+    );
+
+    const updateRolMutation = useMutation({
+        mutationFn: ({ id, nextRol }: { id: number; nextRol: UserRole }) =>
+            authApi.updateUsuarioRol(id, nextRol),
+        onSuccess: (updated) => {
+            queryClient.setQueryData<UserApi>(queryKeys.users.adminDetail(updated.id), updated);
+            void queryClient.invalidateQueries({ queryKey: queryKeys.users.adminList() });
+            setDraft(null);
+            showSuccess('Rol actualizado');
+        },
+    });
 
     const updateRol = useCallback(
         async (nextRol: UserRole): Promise<AdminActionResult<UserApi>> => {
@@ -85,12 +91,8 @@ export function useAdminUser(userId: string | number | undefined): UseAdminUserR
                 return { success: false, error: 'Sin datos de usuario' };
             }
 
-            setSaving(true);
             try {
-                const updated = await authApi.updateUsuarioRol(user.id, nextRol);
-                setUser(updated);
-                setRol(updated.rol || '');
-                showSuccess('Rol actualizado');
+                const updated = await updateRolMutation.mutateAsync({ id: user.id, nextRol });
                 return { success: true, data: updated };
             } catch (err) {
                 if (handleAuthError(toErrorStatus(err))) {
@@ -99,12 +101,17 @@ export function useAdminUser(userId: string | number | undefined): UseAdminUserR
                 const message = toErrorMessage(err);
                 showError(message);
                 return { success: false, error: message };
-            } finally {
-                setSaving(false);
             }
         },
-        [user, handleAuthError, showSuccess, showError]
+        [user, updateRolMutation, handleAuthError, showError]
     );
 
-    return { user, rol, setRol, loading, saving, updateRol };
+    return {
+        user,
+        rol,
+        setRol,
+        loading: enabled && userQuery.isLoading,
+        saving: updateRolMutation.isPending,
+        updateRol,
+    };
 }

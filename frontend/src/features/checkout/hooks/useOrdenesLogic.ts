@@ -1,11 +1,13 @@
-import { useState, useCallback, useEffect, useRef } from 'react';
+import { useState, useCallback } from 'react';
 import { useNavigate } from 'react-router-dom';
+import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { orderApi } from '../api/orderApi';
 import type { OrderApi } from '../types';
 import { redirectUnauthorized } from '@/lib/http-session';
-import { ApiError } from '@/lib';
+import { ApiError, queryKeys } from '@/lib';
 
 const PAGE_SIZE = 10;
+const EMPTY_ORDERS: OrderApi[] = [];
 
 export type OrderActionResult<T = void> =
     | { success: true; data?: T }
@@ -19,96 +21,71 @@ function toErrorStatus(error: unknown): number | undefined {
     return error instanceof ApiError ? error.status : undefined;
 }
 
-function mergeDetalleCache(
-    prev: Record<number, OrderApi>,
-    ordenes: OrderApi[]
-): Record<number, OrderApi> {
-    if (ordenes.length === 0) return prev;
-
-    let changed = false;
-    const next = { ...prev };
-
-    for (const orden of ordenes) {
-        if (next[orden.id] !== orden) {
-            next[orden.id] = orden;
-            changed = true;
-        }
-    }
-
-    return changed ? next : prev;
-}
-
 export function useOrdenesLogic() {
+    const queryClient = useQueryClient();
     const navigate = useNavigate();
-    const [ordenes, setOrdenes] = useState<OrderApi[]>([]);
     const [page, setPage] = useState(0);
-    const [totalPages, setTotalPages] = useState(0);
-    const [totalElements, setTotalElements] = useState(0);
-    const [loading, setLoading] = useState(false);
     const [detailLoading, setDetailLoading] = useState(false);
     const [ordenSeleccionada, setOrdenSeleccionada] = useState<OrderApi | null>(null);
-    const [detalleById, setDetalleById] = useState<Record<number, OrderApi>>({});
-    const [error, setError] = useState<string | null>(null);
-    const pageRef = useRef(page);
-    const ordenesCountRef = useRef(0);
-    pageRef.current = page;
-    ordenesCountRef.current = ordenes.length;
+    const [actionError, setActionError] = useState<string | null>(null);
 
     const handleAuthError = useCallback(
         (status: number | undefined) => redirectUnauthorized(status, navigate),
         [navigate]
     );
 
-    const rememberDetalle = useCallback((orden: OrderApi) => {
-        setOrdenSeleccionada(orden);
-        setDetalleById((prev) => {
-            if (prev[orden.id] === orden) return prev;
-            return { ...prev, [orden.id]: orden };
-        });
-    }, []);
+    const listQuery = useQuery({
+        queryKey: queryKeys.orders.myList(page, PAGE_SIZE),
+        queryFn: async () => {
+            try {
+                const data = await orderApi.listarMisOrdenes(page, PAGE_SIZE);
+                const content = data.content ?? [];
+                for (const orden of content) {
+                    queryClient.setQueryData<OrderApi>(queryKeys.orders.myDetail(orden.id), orden);
+                }
+                return data;
+            } catch (err) {
+                handleAuthError(toErrorStatus(err));
+                throw err;
+            }
+        },
+        placeholderData: keepPreviousData,
+    });
+
+    const ordenes = listQuery.error ? EMPTY_ORDERS : (listQuery.data?.content ?? EMPTY_ORDERS);
+    const totalPages = listQuery.data?.totalPages ?? 0;
+    const totalElements = listQuery.data?.totalElements ?? 0;
+
+    const rememberDetalle = useCallback(
+        (orden: OrderApi) => {
+            setOrdenSeleccionada(orden);
+            queryClient.setQueryData<OrderApi>(queryKeys.orders.myDetail(orden.id), orden);
+        },
+        [queryClient]
+    );
 
     const obtenerDetalleLocal = useCallback(
         (ordenId: number): OrderApi | null => {
             const fromList = ordenes.find((orden) => orden.id === ordenId);
             if (fromList) return fromList;
             if (ordenSeleccionada?.id === ordenId) return ordenSeleccionada;
-            return detalleById[ordenId] ?? null;
+            return queryClient.getQueryData<OrderApi>(queryKeys.orders.myDetail(ordenId)) ?? null;
         },
-        [ordenes, ordenSeleccionada, detalleById]
+        [ordenes, ordenSeleccionada, queryClient]
     );
 
+    const { refetch } = listQuery;
     const fetchOrdenes = useCallback(
         async (pageNum = 0) => {
-            if (ordenesCountRef.current === 0 || pageNum !== pageRef.current) {
-                setLoading(true);
+            setActionError(null);
+            if (pageNum !== page) {
+                setPage(pageNum);
+                return;
             }
-            setError(null);
-            try {
-                const data = await orderApi.listarMisOrdenes(pageNum, PAGE_SIZE);
-                const content = data.content ?? [];
-                setOrdenes(content);
-                setDetalleById((prev) => mergeDetalleCache(prev, content));
-                setPage(data.number ?? pageNum);
-                setTotalPages(data.totalPages ?? 0);
-                setTotalElements(data.totalElements ?? 0);
-            } catch (err) {
-                if (handleAuthError(toErrorStatus(err))) return;
-                setError(toErrorMessage(err));
-                setOrdenes([]);
-            } finally {
-                setLoading(false);
-            }
+            await refetch();
         },
-        [handleAuthError]
+        [page, refetch]
     );
-
-    const initializedRef = useRef(false);
-
-    useEffect(() => {
-        if (initializedRef.current) return;
-        initializedRef.current = true;
-        void fetchOrdenes(0);
-    }, [fetchOrdenes]);
 
     const cargarDetalle = useCallback(
         async (ordenId: number): Promise<OrderActionResult<OrderApi>> => {
@@ -119,34 +96,44 @@ export function useOrdenesLogic() {
             }
 
             setDetailLoading(true);
-            setError(null);
+            setActionError(null);
             try {
-                const data = await orderApi.obtenerOrden(ordenId);
+                const data = await queryClient.fetchQuery({
+                    queryKey: queryKeys.orders.myDetail(ordenId),
+                    queryFn: () => orderApi.obtenerOrden(ordenId),
+                });
                 rememberDetalle(data);
                 return { success: true, data };
             } catch (err) {
                 if (handleAuthError(toErrorStatus(err))) {
                     return { success: false, error: 'Sesión expirada' };
                 }
-                setError(toErrorMessage(err));
-                return { success: false, error: toErrorMessage(err) };
+                const message = toErrorMessage(err);
+                setActionError(message);
+                return { success: false, error: message };
             } finally {
                 setDetailLoading(false);
             }
         },
-        [handleAuthError, obtenerDetalleLocal, rememberDetalle]
+        [handleAuthError, obtenerDetalleLocal, rememberDetalle, queryClient]
     );
 
     const cerrarDetalle = useCallback(() => {
         setOrdenSeleccionada(null);
     }, []);
 
+    const cancelMutation = useMutation({
+        mutationFn: (ordenId: number) => orderApi.cancelarOrden(ordenId),
+        onSuccess: async (data) => {
+            rememberDetalle(data);
+            await queryClient.invalidateQueries({ queryKey: queryKeys.orders.all });
+        },
+    });
+
     const cancelarOrden = useCallback(
         async (ordenId: number): Promise<OrderActionResult<OrderApi>> => {
             try {
-                const data = await orderApi.cancelarOrden(ordenId);
-                rememberDetalle(data);
-                await fetchOrdenes(page);
+                const data = await cancelMutation.mutateAsync(ordenId);
                 return { success: true, data };
             } catch (err) {
                 if (handleAuthError(toErrorStatus(err))) {
@@ -155,23 +142,25 @@ export function useOrdenesLogic() {
                 return { success: false, error: toErrorMessage(err) };
             }
         },
-        [fetchOrdenes, page, handleAuthError, rememberDetalle]
+        [cancelMutation, handleAuthError]
     );
 
     const irAPagina = useCallback(
         (nuevaPagina: number) => {
             if (nuevaPagina < 0 || nuevaPagina >= totalPages) return;
-            void fetchOrdenes(nuevaPagina);
+            setPage(nuevaPagina);
         },
-        [fetchOrdenes, totalPages]
+        [totalPages]
     );
+
+    const error = actionError ?? (listQuery.error ? toErrorMessage(listQuery.error) : null);
 
     return {
         ordenes,
         page,
         totalPages,
         totalElements,
-        loading,
+        loading: listQuery.isLoading,
         detailLoading,
         ordenSeleccionada,
         error,

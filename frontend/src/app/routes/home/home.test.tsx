@@ -1,7 +1,9 @@
+import { QueryClientProvider } from '@tanstack/react-query';
 import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { MemoryRouter } from 'react-router-dom';
+import { createAppQueryClient } from '@/lib/react-query';
 import { mockProduct } from '@/test/msw/fixtures/products';
 
 const navigateMock = vi.fn();
@@ -128,6 +130,17 @@ const mockRegularCatalogProduct: ProductApi = {
     ],
 };
 
+function renderHome() {
+    const queryClient = createAppQueryClient();
+    return render(
+        <QueryClientProvider client={queryClient}>
+            <MemoryRouter>
+                <HomeRoute />
+            </MemoryRouter>
+        </QueryClientProvider>
+    );
+}
+
 describe('HomeRoute', () => {
     const showSuccess = vi.fn();
     const showError = vi.fn();
@@ -148,11 +161,7 @@ describe('HomeRoute', () => {
     });
 
     it('renderiza el carrusel hero y filtra exclusivamente los productos de destacados y de ofertas en cada sección', () => {
-        render(
-            <MemoryRouter>
-                <HomeRoute />
-            </MemoryRouter>
-        );
+        renderHome();
 
         expect(screen.getByTestId('home-carousel')).toHaveTextContent(
             `Slides: ${HOME_HERO_SLIDES.length}`
@@ -199,11 +208,7 @@ describe('HomeRoute', () => {
         const user = userEvent.setup();
         useAuthMock.mockReturnValue({ isAuthenticated: false } as never);
 
-        render(
-            <MemoryRouter>
-                <HomeRoute />
-            </MemoryRouter>
-        );
+        renderHome();
 
         await user.click(
             screen.getByRole('button', {
@@ -219,11 +224,7 @@ describe('HomeRoute', () => {
         const user = userEvent.setup();
         addToCart.mockResolvedValue({ success: true });
 
-        render(
-            <MemoryRouter>
-                <HomeRoute />
-            </MemoryRouter>
-        );
+        renderHome();
 
         await user.click(
             screen.getByRole('button', {
@@ -241,11 +242,7 @@ describe('HomeRoute', () => {
         const user = userEvent.setup();
         addToCart.mockResolvedValue({ success: false, error: 'Stock agotado' });
 
-        render(
-            <MemoryRouter>
-                <HomeRoute />
-            </MemoryRouter>
-        );
+        renderHome();
 
         await user.click(
             screen.getByRole('button', {

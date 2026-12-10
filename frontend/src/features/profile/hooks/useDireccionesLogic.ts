@@ -1,9 +1,17 @@
-import { useState, useEffect, useCallback, useRef } from 'react';
+import { useCallback } from 'react';
 import { useNavigate } from 'react-router-dom';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { addressApi } from '../api/addressApi';
-import type { AddressApi, CreateAddressRequest, UpdateAddressRequest, AddressActionResult } from '../types/address';
+import type {
+    AddressApi,
+    CreateAddressRequest,
+    UpdateAddressRequest,
+    AddressActionResult,
+} from '../types/address';
 import { redirectUnauthorized } from '@/lib/http-session';
-import { ApiError } from '@/lib';
+import { ApiError, queryKeys } from '@/lib';
+
+const EMPTY_ADDRESSES: AddressApi[] = [];
 
 function toErrorMessage(error: unknown): string {
     return error instanceof Error ? error.message : 'Error desconocido';
@@ -18,51 +26,63 @@ function toErrorFields(error: unknown): unknown {
 }
 
 export function useDireccionesLogic(enabled = true) {
+    const queryClient = useQueryClient();
     const navigate = useNavigate();
-    const [direcciones, setDirecciones] = useState<AddressApi[]>([]);
-    const [loading, setLoading] = useState(false);
-    const [saving, setSaving] = useState(false);
-    const [error, setError] = useState<string | null>(null);
-    const direccionesCountRef = useRef(0);
-    direccionesCountRef.current = direcciones.length;
 
     const handleAuthError = useCallback(
         (status: number | undefined) => redirectUnauthorized(status, navigate),
         [navigate]
     );
 
+    const addressesQuery = useQuery<AddressApi[]>({
+        queryKey: queryKeys.profile.addresses(),
+        queryFn: async () => {
+            try {
+                const data = await addressApi.listar();
+                return Array.isArray(data) ? data : [];
+            } catch (err) {
+                handleAuthError(toErrorStatus(err));
+                throw err;
+            }
+        },
+        enabled,
+    });
+
+    const invalidateAddresses = useCallback(async () => {
+        await queryClient.invalidateQueries({ queryKey: queryKeys.profile.addresses() });
+    }, [queryClient]);
+
+    const crearMutation = useMutation({
+        mutationFn: (datos: CreateAddressRequest) => addressApi.crear(datos),
+        onSuccess: invalidateAddresses,
+    });
+
+    const actualizarMutation = useMutation({
+        mutationFn: ({ id, datos }: { id: number; datos: UpdateAddressRequest }) =>
+            addressApi.actualizar(id, datos),
+        onSuccess: invalidateAddresses,
+    });
+
+    const cambiarPrincipalMutation = useMutation({
+        mutationFn: (id: number) => addressApi.cambiarPrincipal(id),
+        onSuccess: invalidateAddresses,
+    });
+
+    const eliminarMutation = useMutation({
+        mutationFn: (id: number) => addressApi.eliminar(id),
+        onSuccess: invalidateAddresses,
+    });
+
+    const { refetch } = addressesQuery;
     const fetchDirecciones = useCallback(async () => {
         if (!enabled) return;
-
-        if (direccionesCountRef.current === 0) {
-            setLoading(true);
-        }
-        setError(null);
-        try {
-            const data = await addressApi.listar();
-            setDirecciones(Array.isArray(data) ? data : []);
-        } catch (err) {
-            if (handleAuthError(toErrorStatus(err))) return;
-            setError(toErrorMessage(err));
-            setDirecciones([]);
-        } finally {
-            setLoading(false);
-        }
-    }, [enabled, handleAuthError]);
-
-    useEffect(() => {
-        if (enabled) {
-            void fetchDirecciones();
-        }
-    }, [enabled, fetchDirecciones]);
+        await refetch();
+    }, [enabled, refetch]);
 
     const crearDireccion = useCallback(
         async (datos: CreateAddressRequest): Promise<AddressActionResult<AddressApi>> => {
-            setSaving(true);
-            setError(null);
             try {
-                const nueva = await addressApi.crear(datos);
-                await fetchDirecciones();
+                const nueva = await crearMutation.mutateAsync(datos);
                 return { success: true, data: nueva };
             } catch (err) {
                 if (handleAuthError(toErrorStatus(err))) {
@@ -73,11 +93,9 @@ export function useDireccionesLogic(enabled = true) {
                     error: toErrorMessage(err),
                     fields: toErrorFields(err),
                 };
-            } finally {
-                setSaving(false);
             }
         },
-        [fetchDirecciones, handleAuthError]
+        [crearMutation, handleAuthError]
     );
 
     const actualizarDireccion = useCallback(
@@ -85,11 +103,8 @@ export function useDireccionesLogic(enabled = true) {
             id: number,
             datos: UpdateAddressRequest
         ): Promise<AddressActionResult> => {
-            setSaving(true);
-            setError(null);
             try {
-                await addressApi.actualizar(id, datos);
-                await fetchDirecciones();
+                await actualizarMutation.mutateAsync({ id, datos });
                 return { success: true };
             } catch (err) {
                 if (handleAuthError(toErrorStatus(err))) {
@@ -100,56 +115,52 @@ export function useDireccionesLogic(enabled = true) {
                     error: toErrorMessage(err),
                     fields: toErrorFields(err),
                 };
-            } finally {
-                setSaving(false);
             }
         },
-        [fetchDirecciones, handleAuthError]
+        [actualizarMutation, handleAuthError]
     );
 
     const cambiarPrincipal = useCallback(
         async (id: number): Promise<AddressActionResult> => {
-            setSaving(true);
             try {
-                await addressApi.cambiarPrincipal(id);
-                await fetchDirecciones();
+                await cambiarPrincipalMutation.mutateAsync(id);
                 return { success: true };
             } catch (err) {
                 if (handleAuthError(toErrorStatus(err))) {
                     return { success: false, error: 'Sesión expirada' };
                 }
                 return { success: false, error: toErrorMessage(err) };
-            } finally {
-                setSaving(false);
             }
         },
-        [fetchDirecciones, handleAuthError]
+        [cambiarPrincipalMutation, handleAuthError]
     );
 
     const eliminarDireccion = useCallback(
         async (id: number): Promise<AddressActionResult> => {
-            setSaving(true);
             try {
-                await addressApi.eliminar(id);
-                await fetchDirecciones();
+                await eliminarMutation.mutateAsync(id);
                 return { success: true };
             } catch (err) {
                 if (handleAuthError(toErrorStatus(err))) {
                     return { success: false, error: 'Sesión expirada' };
                 }
                 return { success: false, error: toErrorMessage(err) };
-            } finally {
-                setSaving(false);
             }
         },
-        [fetchDirecciones, handleAuthError]
+        [eliminarMutation, handleAuthError]
     );
 
+    const saving =
+        crearMutation.isPending ||
+        actualizarMutation.isPending ||
+        cambiarPrincipalMutation.isPending ||
+        eliminarMutation.isPending;
+
     return {
-        direcciones,
-        loading,
+        direcciones: addressesQuery.error ? EMPTY_ADDRESSES : (addressesQuery.data ?? EMPTY_ADDRESSES),
+        loading: enabled && addressesQuery.isLoading,
         saving,
-        error,
+        error: addressesQuery.error ? toErrorMessage(addressesQuery.error) : null,
         fetchDirecciones,
         crearDireccion,
         actualizarDireccion,

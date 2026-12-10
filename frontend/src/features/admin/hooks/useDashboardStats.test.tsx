@@ -1,9 +1,11 @@
 import type { ReactNode } from 'react';
 import { MemoryRouter } from 'react-router-dom';
+import { QueryClientProvider } from '@tanstack/react-query';
 import { renderHook, waitFor } from '@testing-library/react';
 import { HttpResponse, http } from 'msw';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { API_URL } from '@/config';
+import { createAppQueryClient } from '@/lib/react-query';
 import { server } from '@/test/msw/server';
 import { mockAdminAuthTokenResponse } from '@/test/msw/fixtures/auth';
 
@@ -21,8 +23,13 @@ import { authApi } from '@/features/auth';
 import { useDashboardStats } from './useDashboardStats';
 
 function createWrapper() {
+    const queryClient = createAppQueryClient();
     return function Wrapper({ children }: { children: ReactNode }) {
-        return <MemoryRouter>{children}</MemoryRouter>;
+        return (
+            <QueryClientProvider client={queryClient}>
+                <MemoryRouter>{children}</MemoryRouter>
+            </QueryClientProvider>
+        );
     };
 }
 

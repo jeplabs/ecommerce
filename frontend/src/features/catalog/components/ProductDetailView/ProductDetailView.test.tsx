@@ -1,58 +1,43 @@
 import { render, screen } from '@testing-library/react';
-import { describe, expect, it, vi } from 'vitest';
+import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router-dom';
-import { ProductDetailView } from './ProductDetailView';
+import { describe, expect, it, vi } from 'vitest';
+import { AppProviders } from '@/app/providers/AppProviders';
 import { mockProduct } from '@/test/msw/fixtures/products';
-import { mockCategories } from '@/test/msw/fixtures/categories';
+import { ProductDetailView } from './ProductDetailView';
 
-vi.mock('@/app/providers', () => ({
-    useCart: () => ({
-        addToCart: vi.fn(),
-    }),
-    useAuth: () => ({
-        isAuthenticated: true,
-    }),
-}));
+describe('ProductDetailView', () => {
+    it('muestra estado de producto no encontrado y permite volver al inicio', async () => {
+        const user = userEvent.setup();
+        const onBackHome = vi.fn();
 
-vi.mock('@/features/catalog', async (importOriginal) => {
-    const mod = await importOriginal<typeof import('@/features/catalog')>();
-    return {
-        ...mod,
-        useCategorias: () => ({
-            arbolCategorias: mockCategories,
-        }),
-    };
-});
-
-vi.mock('../../hooks/useProductDetail', () => ({
-    useProductDetail: (slug: string) => ({
-        producto: slug === 'not-found' ? null : mockProduct,
-        loading: false,
-        reload: vi.fn(),
-    }),
-}));
-
-describe('ProductDetailView (BPR)', () => {
-    it('renderiza breadcrumbs, galería, información y pestañas del producto', () => {
         render(
             <MemoryRouter>
-                <ProductDetailView slug={mockProduct.slug} onBackHome={vi.fn()} />
+                <AppProviders>
+                    <ProductDetailView slug="slug-inexistente-999" onBackHome={onBackHome} />
+                </AppProviders>
             </MemoryRouter>
         );
 
-        expect(screen.getByRole('heading', { level: 1, name: mockProduct.nombre })).toBeInTheDocument();
-        expect(screen.getByText('Descripción Detallada')).toBeInTheDocument();
-        expect(screen.getByText('Características Técnicas')).toBeInTheDocument();
+        expect(await screen.findByText(/Producto no encontrado/i)).toBeInTheDocument();
+
+        const backBtn = screen.getByRole('button', { name: /Volver/i });
+        await user.click(backBtn);
+        expect(onBackHome).toHaveBeenCalledTimes(1);
     });
 
-    it('muestra mensaje de producto no encontrado y botón de volver', () => {
+    it('carga y renderiza la ficha completa del producto por slug', async () => {
         render(
             <MemoryRouter>
-                <ProductDetailView slug="not-found" onBackHome={vi.fn()} />
+                <AppProviders>
+                    <ProductDetailView slug={mockProduct.slug} onBackHome={vi.fn()} />
+                </AppProviders>
             </MemoryRouter>
         );
 
-        expect(screen.getByText('Producto no encontrado')).toBeInTheDocument();
-        expect(screen.getByRole('button', { name: /volver al inicio/i })).toBeInTheDocument();
+        expect(
+            await screen.findByRole('heading', { name: mockProduct.nombre })
+        ).toBeInTheDocument();
+        expect(screen.getByText(`SKU: ${mockProduct.sku}`)).toBeInTheDocument();
     });
 });

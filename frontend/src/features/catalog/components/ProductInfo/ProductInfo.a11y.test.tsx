@@ -2,16 +2,16 @@ import { render } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import { axe } from 'vitest-axe';
 import { describe, expect, it, vi } from 'vitest';
+import { createQueryWrapper } from '@/test/utils/createQueryWrapper';
 import { ProductInfo } from './ProductInfo';
 import { mockProduct } from '@/test/msw/fixtures/products';
 
 vi.mock('@/app/providers', () => ({
-    useAuth: () => ({ isAuthenticated: true }),
-    useToast: () => ({ showSuccess: vi.fn(), showError: vi.fn() }),
-    useFavorites: () => ({
-        isFavorite: vi.fn().mockReturnValue(false),
-        toggleFavorite: vi.fn().mockResolvedValue({ success: true, added: true }),
-    }),
+    useAuth: () => ({ isAuthenticated: true, userRol: 'ROLE_CUSTOMER' }),
+}));
+
+vi.mock('@/app/providers/useAuth', () => ({
+    useAuth: () => ({ isAuthenticated: true, userRol: 'ROLE_CUSTOMER' }),
 }));
 
 describe('Accesibilidad — ProductInfo (Paso 3: Detalle de Producto)', () => {
@@ -23,7 +23,8 @@ describe('Accesibilidad — ProductInfo (Paso 3: Detalle de Producto)', () => {
                     precioFormateado="$49.99"
                     onAddToCart={vi.fn().mockResolvedValue({ success: true })}
                 />
-            </MemoryRouter>
+            </MemoryRouter>,
+            { wrapper: createQueryWrapper() }
         );
 
         const results = await axe(container);
@@ -41,7 +42,8 @@ describe('Accesibilidad — ProductInfo (Paso 3: Detalle de Producto)', () => {
                     precioFormateado="$49.99"
                     onAddToCart={vi.fn().mockResolvedValue({ success: true })}
                 />
-            </MemoryRouter>
+            </MemoryRouter>,
+            { wrapper: createQueryWrapper() }
         );
 
         const results = await axe(container);

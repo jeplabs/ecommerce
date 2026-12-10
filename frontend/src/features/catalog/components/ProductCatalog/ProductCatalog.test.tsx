@@ -1,18 +1,18 @@
 import { render, screen, waitFor } from '@testing-library/react';
 import { describe, expect, it, vi, beforeEach } from 'vitest';
 import { MemoryRouter } from 'react-router-dom';
+import { createQueryWrapper } from '@/test/utils/createQueryWrapper';
 import { ProductCatalog } from './ProductCatalog';
 import * as catalogApi from '../../api/catalogApi';
 import { mockProduct } from '@/test/msw/fixtures/products';
 
 vi.mock('@/app/providers', () => ({
-    useAuth: () => ({ isAuthenticated: true }),
+    useAuth: () => ({ isAuthenticated: true, userRol: 'ROLE_CUSTOMER' }),
     useCart: () => ({ addToCart: vi.fn().mockResolvedValue({ success: true }) }),
-    useToast: () => ({ showSuccess: vi.fn(), showError: vi.fn() }),
-    useFavorites: () => ({
-        isFavorite: vi.fn().mockReturnValue(false),
-        toggleFavorite: vi.fn().mockResolvedValue({ success: true, added: true }),
-    }),
+}));
+
+vi.mock('@/app/providers/useAuth', () => ({
+    useAuth: () => ({ isAuthenticated: true, userRol: 'ROLE_CUSTOMER' }),
 }));
 
 vi.mock('../../api/catalogApi', () => ({
@@ -37,7 +37,8 @@ describe('ProductCatalog (BPR)', () => {
         render(
             <MemoryRouter>
                 <ProductCatalog />
-            </MemoryRouter>
+            </MemoryRouter>,
+            { wrapper: createQueryWrapper() }
         );
 
         expect(screen.getByText('Cargando productos...')).toBeInTheDocument();
@@ -57,7 +58,8 @@ describe('ProductCatalog (BPR)', () => {
                     totalElementosExterno={1}
                     totalPaginasExterno={1}
                 />
-            </MemoryRouter>
+            </MemoryRouter>,
+            { wrapper: createQueryWrapper() }
         );
 
         expect(screen.getByText(mockProduct.nombre)).toBeInTheDocument();
@@ -76,7 +78,8 @@ describe('ProductCatalog (BPR)', () => {
         render(
             <MemoryRouter initialEntries={['/catalogo?sort=price-desc&page=2']}>
                 <ProductCatalog />
-            </MemoryRouter>
+            </MemoryRouter>,
+            { wrapper: createQueryWrapper() }
         );
 
         await waitFor(() => {
@@ -105,7 +108,8 @@ describe('ProductCatalog (BPR)', () => {
         render(
             <MemoryRouter initialEntries={['/catalogo?sort=price-asc']}>
                 <ProductCatalog />
-            </MemoryRouter>
+            </MemoryRouter>,
+            { wrapper: createQueryWrapper() }
         );
 
         await waitFor(() => {

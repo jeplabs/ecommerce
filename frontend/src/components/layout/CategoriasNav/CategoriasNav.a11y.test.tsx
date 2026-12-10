@@ -4,7 +4,7 @@ import { QueryClientProvider } from '@tanstack/react-query';
 import { axe } from 'vitest-axe';
 import { describe, expect, it } from 'vitest';
 import CategoriasNav from './CategoriasNav';
-import { queryClient, queryKeys } from '@/lib';
+import { createAppQueryClient, queryKeys } from '@/lib';
 import type { CategoryApi } from '@/features/catalog';
 
 const mockCategoryTree: CategoryApi[] = [
@@ -44,10 +44,9 @@ function renderWithCategorias(
     categories: CategoryApi[] = mockCategoryTree,
     loading = false
 ) {
+    const queryClient = createAppQueryClient();
     if (!loading) {
         queryClient.setQueryData(queryKeys.categories.tree(), categories);
-    } else {
-        queryClient.removeQueries({ queryKey: queryKeys.categories.tree() });
     }
 
     return render(

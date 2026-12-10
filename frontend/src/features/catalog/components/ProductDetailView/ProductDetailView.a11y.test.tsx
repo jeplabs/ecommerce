@@ -2,6 +2,7 @@ import { render } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import { axe } from 'vitest-axe';
 import { describe, expect, it, vi } from 'vitest';
+import { createQueryWrapper } from '@/test/utils/createQueryWrapper';
 import { ProductDetailView } from './ProductDetailView';
 import { mockProduct } from '@/test/msw/fixtures/products';
 import { mockCategories } from '@/test/msw/fixtures/categories';
@@ -12,6 +13,14 @@ vi.mock('@/app/providers', () => ({
     }),
     useAuth: () => ({
         isAuthenticated: true,
+        userRol: 'ROLE_CUSTOMER',
+    }),
+}));
+
+vi.mock('@/app/providers/useAuth', () => ({
+    useAuth: () => ({
+        isAuthenticated: true,
+        userRol: 'ROLE_CUSTOMER',
     }),
 }));
 
@@ -38,7 +47,8 @@ describe('Accesibilidad — ProductDetailView (Paso 3: Detalle de Producto)', ()
         const { container } = render(
             <MemoryRouter>
                 <ProductDetailView slug={mockProduct.slug} onBackHome={vi.fn()} />
-            </MemoryRouter>
+            </MemoryRouter>,
+            { wrapper: createQueryWrapper() }
         );
 
         const results = await axe(container);
@@ -50,7 +60,8 @@ describe('Accesibilidad — ProductDetailView (Paso 3: Detalle de Producto)', ()
         const { container } = render(
             <MemoryRouter>
                 <ProductDetailView slug="not-found" onBackHome={vi.fn()} />
-            </MemoryRouter>
+            </MemoryRouter>,
+            { wrapper: createQueryWrapper() }
         );
 
         const results = await axe(container);

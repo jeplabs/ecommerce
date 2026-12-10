@@ -1,8 +1,9 @@
 import { useState, useEffect, useMemo } from 'react';
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
-import { queryClient, queryKeys } from '@/lib';
+import { queryKeys } from '@/lib';
 import { getCatalogo } from '../api/catalogApi';
-import type { ProductApi, SpecFacetOption } from '../types';import { useCategorias } from './useCategorias';
+import type { ProductApi, SpecFacetOption } from '../types';
+import { useCategorias } from './useCategorias';
 import { findCategoryByPath } from '../lib/category-path';
 import { toCatalogApiSearchParams } from '../lib/catalog-query-params';
 
@@ -41,15 +42,12 @@ export function useProductosByCategory(categoriaSlugPath: string, searchParams?:
     const hasCategoriesLoaded = Boolean(arbolCategorias?.length);
     const isCategoryMissing = Boolean(categoriaSlugPath && hasCategoriesLoaded && !categoria);
 
-    const { data, isLoading, error: queryError } = useQuery(
-        {
-            queryKey: queryKeys.products.publicList(queryParams.toString()),
-            queryFn: () => getCatalogo(queryParams),
-            enabled: Boolean(categoriaSlugPath && hasCategoriesLoaded && categoria),
-            placeholderData: keepPreviousData,
-        },
-        queryClient
-    );
+    const { data, isLoading, error: queryError } = useQuery({
+        queryKey: queryKeys.products.publicList(queryParams.toString()),
+        queryFn: () => getCatalogo(queryParams),
+        enabled: Boolean(categoriaSlugPath && hasCategoriesLoaded && categoria),
+        placeholderData: keepPreviousData,
+    });
 
     if (!categoriaSlugPath) {
         return {

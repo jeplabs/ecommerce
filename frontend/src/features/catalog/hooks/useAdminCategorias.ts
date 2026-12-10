@@ -1,6 +1,6 @@
 import { useCallback } from 'react';
-import { useMutation } from '@tanstack/react-query';
-import { queryClient, queryKeys } from '@/lib';
+import { useMutation, useQueryClient } from '@tanstack/react-query';
+import { queryKeys } from '@/lib';
 import { categoryApi } from '../api';
 import type { CreateCategoryRequest } from '../types';
 import { useCategorias } from './useCategorias';
@@ -11,52 +11,43 @@ import { useCategorias } from './useCategorias';
  * no instancien lógica administrativa.
  */
 export function useAdminCategorias() {
+    const queryClient = useQueryClient();
     const { arbolCategorias, loading: loadingTree, reloadCategorias } = useCategorias();
 
-    const invalidateAndReload = useCallback(async () => {
+    const invalidateCategories = useCallback(async () => {
         await queryClient.invalidateQueries({ queryKey: queryKeys.categories.all });
-        return reloadCategorias();
-    }, [reloadCategorias]);
+    }, [queryClient]);
 
-    const createMutation = useMutation(
-        {
-            mutationFn: (categoriaDatos: CreateCategoryRequest) => categoryApi.create(categoriaDatos),
-            onSuccess: async () => {
-                await invalidateAndReload();
-            },
-            onError: (error) => {
-                console.error('Error al crear la categoría:', error);
-            },
+    const createMutation = useMutation({
+        mutationFn: (categoriaDatos: CreateCategoryRequest) => categoryApi.create(categoriaDatos),
+        onSuccess: async () => {
+            await invalidateCategories();
         },
-        queryClient
-    );
+        onError: (error) => {
+            console.error('Error al crear la categoría:', error);
+        },
+    });
 
-    const updateMutation = useMutation(
-        {
-            mutationFn: ({ id, categoriaDatos }: { id: number; categoriaDatos: CreateCategoryRequest }) =>
-                categoryApi.update(id, categoriaDatos),
-            onSuccess: async () => {
-                await invalidateAndReload();
-            },
-            onError: (error) => {
-                console.error('Error al actualizar la categoría:', error);
-            },
+    const updateMutation = useMutation({
+        mutationFn: ({ id, categoriaDatos }: { id: number; categoriaDatos: CreateCategoryRequest }) =>
+            categoryApi.update(id, categoriaDatos),
+        onSuccess: async () => {
+            await invalidateCategories();
         },
-        queryClient
-    );
+        onError: (error) => {
+            console.error('Error al actualizar la categoría:', error);
+        },
+    });
 
-    const deleteMutation = useMutation(
-        {
-            mutationFn: (id: number) => categoryApi.deleteCategory(id),
-            onSuccess: async () => {
-                await invalidateAndReload();
-            },
-            onError: (error) => {
-                console.error('Error al eliminar la categoría:', error);
-            },
+    const deleteMutation = useMutation({
+        mutationFn: (id: number) => categoryApi.deleteCategory(id),
+        onSuccess: async () => {
+            await invalidateCategories();
         },
-        queryClient
-    );
+        onError: (error) => {
+            console.error('Error al eliminar la categoría:', error);
+        },
+    });
 
     const createCategory = useCallback(
         (categoriaDatos: CreateCategoryRequest) => createMutation.mutateAsync(categoriaDatos),

@@ -1,6 +1,6 @@
 import { useCallback } from 'react';
-import { useMutation } from '@tanstack/react-query';
-import { queryClient, queryKeys } from '@/lib';
+import { useMutation, useQueryClient } from '@tanstack/react-query';
+import { queryKeys } from '@/lib';
 import { productApi } from '../api';
 import type {
     CreateProductRequest,
@@ -22,81 +22,62 @@ function toErrorMessage(error: unknown): string {
  * de la tienda con operaciones de administración.
  */
 export function useAdminProductsMutations() {
+    const queryClient = useQueryClient();
+
     const reloadProducts = useCallback(async (_forceFresh = false) => {
         await queryClient.invalidateQueries({ queryKey: queryKeys.products.all });
-    }, []);
+    }, [queryClient]);
 
-    const createMutation = useMutation(
-        {
-            mutationFn: (producto: CreateProductRequest) => productApi.create(producto),
-            onSuccess: async () => {
-                await reloadProducts(true);
-            },
-            onError: (error) => {
-                console.error('Error al crear:', error);
-            },
+    const createMutation = useMutation({
+        mutationFn: (producto: CreateProductRequest) => productApi.create(producto),
+        onSuccess: async () => {
+            await reloadProducts(true);
         },
-        queryClient
-    );
+        onError: (error) => {
+            console.error('Error al crear:', error);
+        },
+    });
 
-    const updateMutation = useMutation(
-        {
-            mutationFn: ({ id, data }: { id: number; data: UpdateProductPayload }) =>
-                productApi.update(id, data),
-            onSuccess: async () => {
-                await reloadProducts(true);
-            },
+    const updateMutation = useMutation({
+        mutationFn: ({ id, data }: { id: number; data: UpdateProductPayload }) =>
+            productApi.update(id, data),
+        onSuccess: async () => {
+            await reloadProducts(true);
         },
-        queryClient
-    );
+    });
 
-    const deleteMutation = useMutation(
-        {
-            mutationFn: (id: number) => productApi.delete(id),
-            onSuccess: async () => {
-                await reloadProducts(true);
-            },
+    const deleteMutation = useMutation({
+        mutationFn: (id: number) => productApi.delete(id),
+        onSuccess: async () => {
+            await reloadProducts(true);
         },
-        queryClient
-    );
+    });
 
-    const updateStatusMutation = useMutation(
-        {
-            mutationFn: ({ id, estado }: { id: number; estado: ProductStatus }) =>
-                productApi.updateStatus(id, estado),
-            onSuccess: async () => {
-                await reloadProducts(true);
-            },
+    const updateStatusMutation = useMutation({
+        mutationFn: ({ id, estado }: { id: number; estado: ProductStatus }) =>
+            productApi.updateStatus(id, estado),
+        onSuccess: async () => {
+            await reloadProducts(true);
         },
-        queryClient
-    );
+    });
 
-    const addImagesMutation = useMutation(
-        {
-            mutationFn: ({ id, urls }: { id: number; urls: string[] }) =>
-                productApi.addImages(id, urls),
-            onSuccess: async () => {
-                await reloadProducts(true);
-            },
+    const addImagesMutation = useMutation({
+        mutationFn: ({ id, urls }: { id: number; urls: string[] }) =>
+            productApi.addImages(id, urls),
+        onSuccess: async () => {
+            await reloadProducts(true);
         },
-        queryClient
-    );
+    });
 
-    const deleteImageMutation = useMutation(
-        {
-            mutationFn: ({ productId, imageId }: { productId: number; imageId: number }) =>
-                productApi.deleteImage(productId, imageId),
-        },
-        queryClient
-    );
+    const deleteImageMutation = useMutation({
+        mutationFn: ({ productId, imageId }: { productId: number; imageId: number }) =>
+            productApi.deleteImage(productId, imageId),
+    });
 
-    const changeMainImageMutation = useMutation(
-        {
-            mutationFn: ({ productId, imageId }: { productId: number; imageId: number }) =>
-                productApi.setMainImage(productId, imageId),
-        },
-        queryClient
-    );
+    const changeMainImageMutation = useMutation({
+        mutationFn: ({ productId, imageId }: { productId: number; imageId: number }) =>
+            productApi.setMainImage(productId, imageId),
+    });
 
     const createProduct = useCallback(
         (producto: CreateProductRequest): Promise<ProductApi> =>

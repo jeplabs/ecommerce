@@ -1,9 +1,9 @@
 import { useState, useCallback, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { keepPreviousData, useMutation, useQuery } from '@tanstack/react-query';
+import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useToast } from '@/stores';
 import { orderApi, type OrderApi, type OrderStatus } from '@/features/checkout';
-import { ApiError, getAccessToken, queryClient, queryKeys, redirectUnauthorized } from '@/lib';
+import { ApiError, getAccessToken, queryKeys, redirectUnauthorized } from '@/lib';
 import type {
     AdminActionResult,
     AdminOrderStatusFilter,
@@ -28,6 +28,7 @@ const hasToken = () => Boolean(getAccessToken());
  * Listado paginado de órdenes (admin) con `useQuery` + `useMutation` de TanStack Query.
  */
 export function useAdminOrdersLogic(): UseAdminOrdersLogicResult {
+    const queryClient = useQueryClient();
     const navigate = useNavigate();
     const { showSuccess, showError } = useToast();
     const tokenPresent = hasToken();
@@ -50,79 +51,70 @@ export function useAdminOrdersLogic(): UseAdminOrdersLogicResult {
 
     const listKey = queryKeys.orders.adminList({ page, size: PAGE_SIZE, estado: estadoFiltro });
 
-    const query = useQuery(
-        {
-            queryKey: listKey,
-            queryFn: async () => {
-                try {
-                    return await orderApi.listarOrdenesAdmin({
-                        page,
-                        size: PAGE_SIZE,
-                        estado: estadoFiltro || undefined,
-                    });
-                } catch (err) {
-                    handleAuthError(toErrorStatus(err));
-                    console.error('Error al listar órdenes (admin)', err);
-                    throw err;
-                }
-            },
-            enabled: tokenPresent,
-            placeholderData: keepPreviousData,
-        },
-        queryClient
-    );
-
-    const updateStatusMutation = useMutation(
-        {
-            mutationFn: ({
-                ordenId,
-                nuevoEstado,
-            }: {
-                ordenId: number;
-                nuevoEstado: OrderStatus;
-            }) => orderApi.actualizarEstadoOrdenAdmin(ordenId, nuevoEstado),
-            onMutate: ({ ordenId }) => {
-                setUpdatingId(ordenId);
-            },
-            onSuccess: (updated, { ordenId }) => {
-                queryClient.setQueryData<OrdersPage>(listKey, (old) =>
-                    old
-                        ? {
-                              ...old,
-                              content: old.content.map((o) => (o.id === ordenId ? updated : o)),
-                          }
-                        : old
-                );
-                void queryClient.invalidateQueries({
-                    queryKey: queryKeys.orders.all,
-                    refetchType: 'none',
+    const query = useQuery({
+        queryKey: listKey,
+        queryFn: async () => {
+            try {
+                return await orderApi.listarOrdenesAdmin({
+                    page,
+                    size: PAGE_SIZE,
+                    estado: estadoFiltro || undefined,
                 });
-                setOrdenDetalle((prev) => (prev?.id === ordenId ? updated : prev));
-                showSuccess('Estado del pedido actualizado');
-            },
-            onSettled: () => {
-                setUpdatingId(null);
-            },
+            } catch (err) {
+                handleAuthError(toErrorStatus(err));
+                console.error('Error al listar órdenes (admin)', err);
+                throw err;
+            }
         },
-        queryClient
-    );
+        enabled: tokenPresent,
+        placeholderData: keepPreviousData,
+    });
 
-    const detailMutation = useMutation(
-        {
-            mutationFn: (ordenId: number) => orderApi.obtenerOrdenAdmin(ordenId),
-            onMutate: () => {
-                setDetailModalOpen(true);
-                setOrdenDetalle(null);
-            },
-            onSuccess: (data) => {
-                setOrdenDetalle(data);
-            },
-            onError: () => {
-                setDetailModalOpen(false);
-            },
+    const updateStatusMutation = useMutation({
+        mutationFn: ({
+            ordenId,
+            nuevoEstado,
+        }: {
+            ordenId: number;
+            nuevoEstado: OrderStatus;
+        }) => orderApi.actualizarEstadoOrdenAdmin(ordenId, nuevoEstado),
+        onMutate: ({ ordenId }) => {
+            setUpdatingId(ordenId);
         },
-        queryClient
-    );
+        onSuccess: (updated, { ordenId }) => {
+            queryClient.setQueryData<OrdersPage>(listKey, (old) =>
+                old
+                    ? {
+                          ...old,
+                          content: old.content.map((o) => (o.id === ordenId ? updated : o)),
+                      }
+                    : old
+            );
+            void queryClient.invalidateQueries({
+                queryKey: queryKeys.orders.all,
+                refetchType: 'none',
+            });
+            setOrdenDetalle((prev) => (prev?.id === ordenId ? updated : prev));
+            showSuccess('Estado del pedido actualizado');
+        },
+        onSettled: () => {
+            setUpdatingId(null);
+        },
+    });
+
+    const detailMutation = useMutation({
+        mutationFn: (ordenId: number) => orderApi.obtenerOrdenAdmin(ordenId),
+        onMutate: () => {
+            setDetailModalOpen(true);
+            setOrdenDetalle(null);
+        },
+        onSuccess: (data) => {
+            setOrdenDetalle(data);
+        },
+        onError: () => {
+            setDetailModalOpen(false);
+        },
+    });
 
     const ordenes = query.error ? [] : (query.data?.content ?? []);
     const totalPages = query.data?.totalPages ?? 0;

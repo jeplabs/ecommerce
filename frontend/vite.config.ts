@@ -85,10 +85,10 @@ export default defineConfig(({ mode }) => {
                     '**/types/**',
                 ],
                 thresholds: {
-                    lines: 70,
-                    statements: 70,
-                    branches: 60,
-                    functions: 68,
+                    lines: 80,
+                    statements: 80,
+                    branches: 68,
+                    functions: 75,
                     'src/features/checkout/**': {
                         lines: 85,
                         statements: 85,

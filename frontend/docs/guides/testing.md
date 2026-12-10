@@ -166,9 +166,12 @@ Tanto en **React Testing Library** (`screen.*`) como en **Playwright** (`page.*`
 1. **Preferir `userEvent` sobre `fireEvent`**:
    - `@testing-library/user-event` simula la secuencia real de eventos del navegador (`pointerDown`, `mouseDown`, `focus`, `keyDown`, `input`, `click`), mientras que `fireEvent` solo despacha un evento sintético aislado.
 2. **Aserciones Asíncronas (`findBy*` y `waitFor`)**:
-   - Cuando un componente o hook ejecuta una query de **TanStack Query** (`useQuery`) o una mutación (`useMutation`), espera el cambio de estado en el DOM con `await screen.findByText(...)` o `await waitFor(() => expect(...))`.
+   - Cuando un componente o hook ejecuta una query de **TanStack Query** (`useQuery`) o una mutación (`useMutation`), espera el cambio de estado con `await screen.findByText(...)` o `await waitFor(() => expect(...))` (en TanStack Query v5, `setQueryData` e `invalidateQueries` notifican a los observadores en el siguiente flush asíncrono).
+   - **Una sola aserción dentro de `waitFor`**: coloca únicamente la condición de espera dentro de `waitFor` y las aserciones secundarias inmediatamente después, para que un fallo en un campo secundario falle al instante sin esperar al timeout.
+   - **Cero side-effects dentro de `waitFor`**: nunca ejecutes `user.click`, `fireEvent`, `mutateAsync` ni `setState` dentro de `waitFor`, ya que su callback se re-ejecuta en bucle cada ~50ms.
+   - **No usar `waitFor` para estado síncrono**: resérvalo exclusivamente para transiciones asíncronas reales (red, timers, caché de TanStack Query).
 3. **Regla para `vi.mock` en Módulos ESM**:
-   - Mockea siempre el módulo de dominio o store que el componente importa realmente (`@/stores`, `@/features/catalog`, `@/features/favorites`, `@/app/providers`), o mejor aún, **evita mockear hooks cuando puedes dejar que TanStack Query y Zustand hablen con MSW** o inicializar el estado con `useFavoritesStore.setState(...)`.
+   - Mockea siempre el módulo de origen que el componente o hook importa realmente (ej: `@/app/providers/useAuth`, `@/stores`), o mejor aún, **evita mockear hooks cuando puedes dejar que TanStack Query y Zustand hablen con MSW** o inicializar datos en el `QueryClient` aislado del test (`queryClient.setQueryData(...)`).
 
 ---
 
@@ -176,12 +179,16 @@ Tanto en **React Testing Library** (`screen.*`) como en **Playwright** (`page.*`
 
 Uno de los riesgos más comunes al usar gestores de caché y estado fuera del árbol de React es la **fuga de estado entre tests** (*test pollution*).
 
-En [src/test/setup.ts](../../src/test/setup.ts), el hook `afterEach` garantiza aislamiento total limpiando automáticamente:
+### Regla de `QueryClient` Aislado por Test
+- **Nunca compartas el singleton `queryClient` entre tests** ni pases `queryClient` como 2.º argumento en hooks de producción (los hooks deben usar siempre `useQueryClient()` / `<QueryClientProvider>`).
+- En tests de hooks y componentes, crea una instancia nueva con `createAppQueryClient()` usando `createQueryWrapper()` (`src/test/utils/createQueryWrapper.tsx`), `renderWithProviders` o `renderWithShopProviders`.
+
+Adicionalmente, en [src/test/setup.ts](../../src/test/setup.ts), el hook `afterEach` garantiza limpieza determinista de estado global:
 1. **DOM de React Testing Library**: `cleanup()`
 2. **Handlers y Registros de MSW**: `server.resetHandlers()` + `resetDynamic*()`
 3. **Tokens de Autenticación en RAM**: `clearAuthTokens()` (`auth-token-store.ts`)
-4. **Caché de TanStack Query**: `resetQueryClientCache()` (`queryClient.clear()`)
-5. **Stores de Zustand**: `resetToastStore()`, `resetFavoritesStore()`, `resetCartUiStore()`
+4. **Caché de TanStack Query (fallback global)**: `resetQueryClientCache()` (`queryClient.clear()`)
+5. **Stores de Zustand (UI State)**: `resetToastStore()`, `resetCartUiStore()`
 6. **Web Storage del Navegador**: `localStorage.clear()` y `sessionStorage.clear()`
 
 ### Estabilidad y Concurrencia en Local vs. CI/CD
@@ -341,11 +348,19 @@ En lugar de un único porcentaje plano, `vite.config.ts` exige un piso global pa
 
 | Ámbito / Glob en `vite.config.ts` | Lines | Statements | Branches | Functions | Justificación |
 |---|---|---|---|---|---|
-| **Global (Toda la SPA)** | `70%` | `70%` | `60%` | `68%` | Piso saludable combinando tests de integración en Vitest con flujos de UI cubiertos en Playwright E2E. |
+| **Global (Toda la SPA)** | `80%` | `80%` | `68%` | `75%` | Piso saludable combinando tests de integración en Vitest con flujos de UI cubiertos en Playwright E2E. |
 | **`src/features/checkout/**`** | `85%` | `85%` | `75%` | `85%` | Flujo crítico de negocio (creación de órdenes, reglas de envío, Webpay, QPayPro y transferencia). |
 | **`src/lib/**`** | `85%` | `85%` | `75%` | `80%` | Infraestructura crítica (`auth-token-store`, `http-session`, `auth-session-sync`, `react-query`). |
 | **`src/hooks/**`** | `90%` | `90%` | `90%` | `90%` | Hooks transversales reutilizables (`useClickOutside`, `useEscapeKey`, `useScrollToTopOnPageChange`). |
 | **`src/utils/**`** | `90%` | `90%` | `90%` | `90%` | Formateo multimoneda (`GTQ`/`CLP` sin decimales) y helpers de validación Zod. |
+
+> **Cómo interpretar el reporte V8 (por qué ~80–85% es la meta profesional y no 100%)**:
+> - **100% de tests pasando** significa que no hay regresiones funcionales; perseguir **100% de cobertura de líneas** en frontend suele generar *vanity coverage* (tests frágiles acoplados a detalles internos o wrappers triviales).
+> - Es completamente esperado que ciertos archivos muestren porcentajes más bajos en Vitest sin que representen deuda real:
+>   - **Layout shells** como `ShopLayout.tsx` (`Navbar + Outlet + Footer`), cubiertos naturalmente por Playwright E2E.
+>   - **Interacciones visuales de navegador** (autoplay/swipe en `Carousel.tsx`, carga de archivos en `ImagesSection.tsx`) que en JSDOM se mockean o se prueban mejor en E2E.
+>   - **Ramas dependientes del entorno de producción** (como la política de reintentos de red en `react-query.ts`, desactivada cuando `MODE === 'test'`).
+> - El foco de calidad se mantiene en sostener **≥85–90%** en la lógica de negocio y gestión de estado (`auth`, `cart` + `410 GONE`, `favorites`, `checkout`, hooks de TanStack Query y stores de Zustand).
 
 ### 10.3. Checklist Obligatorio antes de cada Pull Request / Entrega
 

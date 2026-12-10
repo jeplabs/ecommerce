@@ -1,6 +1,6 @@
 import { useMemo } from 'react';
 import { useQuery } from '@tanstack/react-query';
-import { queryClient, queryKeys } from '@/lib';
+import { queryKeys } from '@/lib';
 import { categoriesApi } from '../api/categoriesApi';
 import { productsApi } from '../api/productsApi';
 import {
@@ -32,13 +32,10 @@ export function useHomeCatalogSections(
     productosEnMemoria: ProductApi[] = [],
     sectionSize = DEFAULT_HOME_SECTION_SIZE
 ): UseHomeCatalogSectionsResult {
-    const { data: treeCategories = EMPTY_TREE, isLoading: loadingTree } = useQuery(
-        {
-            queryKey: queryKeys.categories.tree(),
-            queryFn: () => categoriesApi.getAll(),
-        },
-        queryClient
-    );
+    const { data: treeCategories = EMPTY_TREE, isLoading: loadingTree } = useQuery({
+        queryKey: queryKeys.categories.tree(),
+        queryFn: () => categoriesApi.getAll(),
+    });
 
     const destacadosCat = useMemo(
         () => findCategoryBySlug(treeCategories, DESTACADOS_ROOT_SLUG),
@@ -49,23 +46,17 @@ export function useHomeCatalogSections(
         [treeCategories]
     );
 
-    const { data: destacadosPage, isLoading: loadingDestacados } = useQuery(
-        {
-            queryKey: queryKeys.products.byCategory(destacadosCat?.id ?? 0, sectionSize),
-            queryFn: () => productsApi.getByCategory(destacadosCat!.id, 0, sectionSize),
-            enabled: Boolean(destacadosCat?.id),
-        },
-        queryClient
-    );
+    const { data: destacadosPage, isLoading: loadingDestacados } = useQuery({
+        queryKey: queryKeys.products.byCategory(destacadosCat?.id ?? 0, sectionSize),
+        queryFn: () => productsApi.getByCategory(destacadosCat!.id, 0, sectionSize),
+        enabled: Boolean(destacadosCat?.id),
+    });
 
-    const { data: ofertasPage, isLoading: loadingOfertas } = useQuery(
-        {
-            queryKey: queryKeys.products.byCategory(ofertasCat?.id ?? 0, sectionSize),
-            queryFn: () => productsApi.getByCategory(ofertasCat!.id, 0, sectionSize),
-            enabled: Boolean(ofertasCat?.id),
-        },
-        queryClient
-    );
+    const { data: ofertasPage, isLoading: loadingOfertas } = useQuery({
+        queryKey: queryKeys.products.byCategory(ofertasCat?.id ?? 0, sectionSize),
+        queryFn: () => productsApi.getByCategory(ofertasCat!.id, 0, sectionSize),
+        enabled: Boolean(ofertasCat?.id),
+    });
 
     const destacadosBranch = useMemo(
         () => collectSubtreeIdsAndSlugs(destacadosCat, DESTACADOS_SLUGS),

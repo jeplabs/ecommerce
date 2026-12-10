@@ -1,7 +1,9 @@
 import type { ReactNode } from 'react';
 import { MemoryRouter } from 'react-router-dom';
+import { QueryClientProvider } from '@tanstack/react-query';
 import { act, renderHook, waitFor } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { createAppQueryClient } from '@/lib/react-query';
 import { useProfileLogic } from './useProfileLogic';
 import {
     MOCK_LOGIN_PASSWORD,
@@ -20,8 +22,13 @@ vi.mock('react-router-dom', async () => {
 });
 
 function createWrapper() {
+    const queryClient = createAppQueryClient();
     return function Wrapper({ children }: { children: ReactNode }) {
-        return <MemoryRouter>{children}</MemoryRouter>;
+        return (
+            <QueryClientProvider client={queryClient}>
+                <MemoryRouter>{children}</MemoryRouter>
+            </QueryClientProvider>
+        );
     };
 }
 
@@ -73,7 +80,7 @@ describe('useProfileLogic', () => {
             expect(res.success).toBe(true);
         });
 
-        expect(result.current.usuario?.nombre).toBe('Carlos');
+        await waitFor(() => expect(result.current.usuario?.nombre).toBe('Carlos'));
         expect(result.current.usuario?.apellido).toBe('Gómez');
     });
 

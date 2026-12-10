@@ -2,6 +2,7 @@ import { describe, it, expect, vi } from 'vitest';
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import CheckoutReservationBanner from './CheckoutReservationBanner';
 import { CartContext, type CartContextValue } from '@/app/providers/cart-context';
+import { useCartUiStore } from '@/features/cart';
 import { useToastStore } from '@/stores/toast-store';
 
 function createMockCart(overrides: Partial<CartContextValue> = {}): CartContextValue {
@@ -33,7 +34,6 @@ function createMockCart(overrides: Partial<CartContextValue> = {}): CartContextV
             avisoSegundosAntes: 600,
             carritoAnteriorExpirado: false,
         },
-        segundosRestantes: 600,
         showExpiredModal: false,
         closeExpiredModal: vi.fn(),
         itemsNoRestaurados: [],
@@ -60,7 +60,8 @@ describe('CheckoutReservationBanner', () => {
     });
 
     it('renderiza el tiempo restante en formato mm:ss', () => {
-        const cart = createMockCart({ segundosRestantes: 450 });
+        useCartUiStore.setState({ segundosRestantes: 450 });
+        const cart = createMockCart();
         render(
             <CartContext.Provider value={cart}>
                 <CheckoutReservationBanner />
@@ -70,7 +71,8 @@ describe('CheckoutReservationBanner', () => {
     });
 
     it('muestra el botón de extender cuando está en el umbral de advertencia', () => {
-        const cart = createMockCart({ segundosRestantes: 300 });
+        useCartUiStore.setState({ segundosRestantes: 300 });
+        const cart = createMockCart();
         render(
             <CartContext.Provider value={cart}>
                 <CheckoutReservationBanner />
@@ -80,7 +82,8 @@ describe('CheckoutReservationBanner', () => {
     });
 
     it('llama a renovarCart y muestra toast de éxito al pulsar extender', async () => {
-        const cart = createMockCart({ segundosRestantes: 300 });
+        useCartUiStore.setState({ segundosRestantes: 300 });
+        const cart = createMockCart();
         const showSuccessSpy = vi.spyOn(useToastStore.getState(), 'showSuccess');
 
         render(

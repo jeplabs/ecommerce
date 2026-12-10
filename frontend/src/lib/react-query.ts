@@ -20,7 +20,6 @@ export function createAppQueryClient(): QueryClient {
                 staleTime: 5 * 60 * 1000,
                 gcTime: 10 * 60 * 1000,
                 refetchOnWindowFocus: false,
-                structuralSharing: false,
                 retry: shouldRetryQuery,
             },
             mutations: {

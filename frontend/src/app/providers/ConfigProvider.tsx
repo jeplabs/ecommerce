@@ -1,39 +1,50 @@
-import { useState, useEffect, useCallback, type ReactNode } from 'react';
+import { useCallback, useMemo, type ReactNode } from 'react';
+import { useQuery } from '@tanstack/react-query';
 import { ConfigContext, type ConfigContextValue } from './config-context';
 import { getAppConfig, setAppConfig, type AppConfig } from '@/config';
+import { queryKeys } from '@/lib';
 
 interface ConfigProviderProps {
     children: ReactNode;
 }
 
-export function ConfigProvider({ children }: ConfigProviderProps) {
-    const [config, setConfigState] = useState<AppConfig>(getAppConfig);
-
-    const fetchConfig = useCallback(async () => {
-        try {
-            const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:8080';
-            const res = await fetch(`${API_URL}/api/config`);
-            if (res.ok) {
-                const data = (await res.json()) as Partial<AppConfig>;
-                setAppConfig(data);
-                setConfigState(getAppConfig());
-            }
-        } catch {
-            // Mantiene el fallback local si el servidor aún no responde
+async function fetchRemoteConfig(): Promise<AppConfig> {
+    try {
+        const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:8080';
+        const res = await fetch(`${API_URL}/api/config`);
+        if (res.ok) {
+            const data = (await res.json()) as Partial<AppConfig>;
+            setAppConfig(data);
         }
-    }, []);
+    } catch {
+        // Mantiene el fallback local si el servidor aún no responde
+    }
+    return getAppConfig();
+}
 
-    useEffect(() => {
-        void fetchConfig();
-    }, [fetchConfig]);
+export function ConfigProvider({ children }: ConfigProviderProps) {
+    const { data, refetch } = useQuery<AppConfig>({
+        queryKey: queryKeys.config,
+        queryFn: fetchRemoteConfig,
+        staleTime: Infinity,
+        placeholderData: getAppConfig,
+    });
 
-    const value: ConfigContextValue = {
-        ...config,
-        isChile: config.paisCodigo === 'CL',
-        isGuatemala: config.paisCodigo === 'GT',
-        refreshConfig: fetchConfig,
-    };
+    const config = data ?? getAppConfig();
+
+    const refreshConfig = useCallback(async () => {
+        await refetch();
+    }, [refetch]);
+
+    const value = useMemo<ConfigContextValue>(
+        () => ({
+            ...config,
+            isChile: config.paisCodigo === 'CL',
+            isGuatemala: config.paisCodigo === 'GT',
+            refreshConfig,
+        }),
+        [config, refreshConfig]
+    );
 
     return <ConfigContext.Provider value={value}>{children}</ConfigContext.Provider>;
 }
-

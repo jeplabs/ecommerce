@@ -2,18 +2,18 @@ import { render } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import { axe } from 'vitest-axe';
 import { describe, expect, it, vi, beforeEach } from 'vitest';
+import { createQueryWrapper } from '@/test/utils/createQueryWrapper';
 import { ProductCatalog } from './ProductCatalog';
 import * as catalogApi from '../../api/catalogApi';
 import { mockCatalogProducts } from '@/test/fixtures/catalog-products';
 
 vi.mock('@/app/providers', () => ({
-    useAuth: () => ({ isAuthenticated: true }),
+    useAuth: () => ({ isAuthenticated: true, userRol: 'ROLE_CUSTOMER' }),
     useCart: () => ({ addToCart: vi.fn().mockResolvedValue({ success: true }) }),
-    useToast: () => ({ showSuccess: vi.fn(), showError: vi.fn() }),
-    useFavorites: () => ({
-        isFavorite: vi.fn().mockReturnValue(false),
-        toggleFavorite: vi.fn().mockResolvedValue({ success: true, added: true }),
-    }),
+}));
+
+vi.mock('@/app/providers/useAuth', () => ({
+    useAuth: () => ({ isAuthenticated: true, userRol: 'ROLE_CUSTOMER' }),
 }));
 
 vi.mock('../../api/catalogApi', () => ({
@@ -41,7 +41,8 @@ describe('Accesibilidad — ProductCatalog (Paso 2: Catálogo y Búsqueda)', () 
                     totalPaginasExterno={2}
                     totalElementosExterno={mockCatalogProducts.length * 2}
                 />
-            </MemoryRouter>
+            </MemoryRouter>,
+            { wrapper: createQueryWrapper() }
         );
 
         const results = await axe(container);
@@ -57,7 +58,8 @@ describe('Accesibilidad — ProductCatalog (Paso 2: Catálogo y Búsqueda)', () 
                     totalPaginasExterno={1}
                     totalElementosExterno={0}
                 />
-            </MemoryRouter>
+            </MemoryRouter>,
+            { wrapper: createQueryWrapper() }
         );
 
         const results = await axe(container);

@@ -44,10 +44,10 @@ src/
 │   ├── auth/             # Autenticación, login, registro y tokens
 │   ├── banners/          # Carrusel Hero público y administración de banners
 │   ├── branches/         # Sucursales físicas y retiro en tienda
-│   ├── cart/             # Carrito, store UI del drawer y expiración deslizante (410 GONE)
+│   ├── cart/             # Carrito (TanStack Query), store UI del drawer/timer (Zustand) y expiración 410 GONE
 │   ├── catalog/          # Catálogo, categorías, sinónimos, filtros, búsqueda y productos
 │   ├── checkout/         # Pasos de pago (Webpay, QPayPro, Transferencia), orden y confirmación
-│   ├── favorites/        # Lista de favoritos y store Zustand con selectores atómicos O(1)
+│   ├── favorites/        # Lista de favoritos en TanStack Query (selector atómico `select` + mutaciones optimistas)
 │   ├── order/            # Detalle y seguimiento de pedidos
 │   └── profile/          # Datos de usuario, direcciones de entrega y seguridad
 ├── hooks/                # Hooks utilitarios transversales (useEscapeKey, useClickOutside, etc.)
@@ -137,3 +137,6 @@ Antes de dar por concluida cualquier tarea en el frontend, el agente DEBE ejecut
    pnpm --dir frontend test
    ```
    - **Regla clave para mocks en Vitest**: Cuando un test requiera mockear un provider o hook global (como `useCheckout`, `useAuth`, `useConfig`), **mockea directamente el módulo de origen** (ej: `vi.mock('@/app/providers/useCheckout', ...)`) en lugar de mockear el barrel `@/app/providers`, para evitar discrepancias de resolución en el entorno ESM de Vitest.
+   - **Reglas para TanStack Query y `waitFor` en tests**:
+     - Nunca pases el singleton `queryClient` como 2.º argumento en hooks; usa `useQueryClient()` y envuelve los tests con `createQueryWrapper()` / `createAppQueryClient()` (instancia nueva por test).
+     - Al validar actualizaciones asíncronas de caché tras mutaciones, usa `await waitFor(() => expect(...))` con **una sola aserción** dentro de `waitFor` (las secundarias van fuera) y **cero side-effects** dentro del callback.

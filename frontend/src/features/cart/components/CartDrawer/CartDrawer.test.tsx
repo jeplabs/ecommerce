@@ -1,4 +1,5 @@
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { render, screen, waitFor } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router-dom';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import CartDrawer from './CartDrawer';
@@ -92,7 +93,8 @@ describe('CartDrawer', () => {
         expect(container.firstChild).toBeNull();
     });
 
-    it('renderiza estado vacío y cierra con Escape o botón Cerrar', () => {
+    it('renderiza estado vacío y cierra con Escape o botón Cerrar', async () => {
+        const user = userEvent.setup();
         mockCartState.isEmpty = true;
         mockCartState.items = [];
         const onClose = vi.fn();
@@ -105,14 +107,15 @@ describe('CartDrawer', () => {
 
         expect(screen.getByText('Tu carrito está vacío')).toBeInTheDocument();
 
-        fireEvent.keyDown(window, { key: 'Escape' });
+        await user.keyboard('{Escape}');
         expect(onClose).toHaveBeenCalledTimes(1);
 
-        fireEvent.click(screen.getByRole('button', { name: 'Cerrar carrito' }));
+        await user.click(screen.getByRole('button', { name: 'Cerrar carrito' }));
         expect(onClose).toHaveBeenCalledTimes(2);
     });
 
     it('permite actualizar cantidad, eliminar ítem y navegar a /checkout o /login', async () => {
+        const user = userEvent.setup();
         mockUpdateQuantity
             .mockResolvedValueOnce({ success: false, error: 'Stock agotado' })
             .mockResolvedValueOnce({ success: true });
@@ -125,23 +128,23 @@ describe('CartDrawer', () => {
             </MemoryRouter>
         );
 
-        fireEvent.click(screen.getByRole('button', { name: 'Aumentar cantidad de Laptop Pro 16' }));
+        await user.click(screen.getByRole('button', { name: 'Aumentar cantidad de Laptop Pro 16' }));
         await waitFor(() => {
             expect(mockUpdateQuantity).toHaveBeenCalledWith(1, 3);
             expect(mockShowError).toHaveBeenCalledWith('Stock agotado');
         });
 
-        fireEvent.click(screen.getByRole('button', { name: 'Disminuir cantidad de Laptop Pro 16' }));
+        await user.click(screen.getByRole('button', { name: 'Disminuir cantidad de Laptop Pro 16' }));
         expect(mockUpdateQuantity).toHaveBeenCalledWith(1, 1);
 
-        fireEvent.click(screen.getByRole('button', { name: 'Eliminar Laptop Pro 16 del carrito' }));
+        await user.click(screen.getByRole('button', { name: 'Eliminar Laptop Pro 16 del carrito' }));
         await waitFor(() => {
             expect(mockRemoveFromCart).toHaveBeenCalledWith(1);
             expect(mockShowError).toHaveBeenCalledWith('Producto eliminado del carrito');
         });
 
         // Checkout autenticado
-        fireEvent.click(screen.getByRole('button', { name: 'Proceder al Pago' }));
+        await user.click(screen.getByRole('button', { name: 'Proceder al Pago' }));
         expect(mockNavigate).toHaveBeenCalledWith('/checkout');
 
         // Checkout invitado
@@ -151,7 +154,7 @@ describe('CartDrawer', () => {
                 <CartDrawer isOpen={true} onClose={onClose} />
             </MemoryRouter>
         );
-        fireEvent.click(screen.getByRole('button', { name: 'Iniciar Sesión para Comprar' }));
+        await user.click(screen.getByRole('button', { name: 'Iniciar Sesión para Comprar' }));
         expect(mockNavigate).toHaveBeenCalledWith('/login', { state: { from: '/checkout' } });
     });
 });
