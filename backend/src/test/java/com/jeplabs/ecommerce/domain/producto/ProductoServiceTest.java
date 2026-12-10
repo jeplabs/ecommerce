@@ -2,6 +2,9 @@ package com.jeplabs.ecommerce.domain.producto;
 
 import com.jeplabs.ecommerce.domain.categoria.Categoria;
 import com.jeplabs.ecommerce.domain.categoria.CategoriaRepository;
+import com.jeplabs.ecommerce.domain.promocion.Promocion;
+import com.jeplabs.ecommerce.domain.promocion.PromocionRepository;
+import com.jeplabs.ecommerce.domain.promocion.PromocionService;
 import com.jeplabs.ecommerce.infra.config.MonedaConfig;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -400,6 +403,63 @@ class ProductoServiceTest {
             assertThatThrownBy(() -> productoService.listarImagenes(1L))
                     .isInstanceOf(IllegalArgumentException.class)
                     .hasMessageContaining("Producto no encontrado");
+        }
+    }
+
+    @Nested
+    @DisplayName("Promociones en catálogo público")
+    class PromocionesCatalogoTests {
+
+        @Test
+        @DisplayName("listarFacetado expone descuento, filtra enPromocion=true y ordena por precio efectivo")
+        void listarFacetado_conPromocion_exponeYFiltraCorrectamente() {
+            PromocionRepository promoRepo = mock(PromocionRepository.class);
+            PromocionService promoService = new PromocionService(promoRepo, productoRepositorio, categoriaRepositorio);
+            org.springframework.test.util.ReflectionTestUtils.setField(productoService, "promocionService", promoService);
+
+            LocalDateTime ahora = LocalDateTime.now();
+            List<PrecioHistorial> preciosA = new ArrayList<>();
+            Producto prodA = new Producto(
+                    10L, "SKU-A", "Producto A", "producto-a", "Desc A", Map.of(),
+                    5, EstadoProducto.DISPONIBLE, 1, ahora, ahora,
+                    List.of(categoriaElectronica), preciosA, new ArrayList<>()
+            );
+            preciosA.add(new PrecioHistorial(1000L, prodA, new BigDecimal("1000.00"), new BigDecimal("500.00"), "GTQ", ahora, null));
+
+            List<PrecioHistorial> preciosB = new ArrayList<>();
+            Producto prodB = new Producto(
+                    20L, "SKU-B", "Producto B", "producto-b", "Desc B", Map.of(),
+                    5, EstadoProducto.DISPONIBLE, 1, ahora, ahora,
+                    List.of(categoriaElectronica), preciosB, new ArrayList<>()
+            );
+            preciosB.add(new PrecioHistorial(2000L, prodB, new BigDecimal("850.00"), new BigDecimal("400.00"), "GTQ", ahora, null));
+
+            Promocion promo = new Promocion(
+                    50L, "Promo 20%", null, new BigDecimal("20.00"),
+                    ahora.minusDays(1), ahora.plusDays(1), true, ahora, ahora,
+                    List.of(prodA), List.of()
+            );
+            when(promoRepo.findVigentes(any(LocalDateTime.class))).thenReturn(List.of(promo));
+            when(productoRepositorio.buscarActivosSinPaginacion(null, false, List.of(-1L)))
+                    .thenReturn(List.of(prodA, prodB));
+
+            DatosRespuestaCatalogoPage soloPromo = productoService.listarFacetado(
+                    null, null, null, null, true, new LinkedMultiValueMap<>(), PageRequest.of(0, 10));
+
+            assertThat(soloPromo.content()).hasSize(1);
+            DatosRespuestaProducto dtoA = soloPromo.content().get(0);
+            assertThat(dtoA.id()).isEqualTo(10L);
+            assertThat(dtoA.precioVenta()).isEqualByComparingTo("1000.00");
+            assertThat(dtoA.tienePromocion()).isTrue();
+            assertThat(dtoA.porcentajeDescuento()).isEqualByComparingTo("20.00");
+            assertThat(dtoA.precioConDescuento()).isEqualByComparingTo("800.00");
+            assertThat(dtoA.montoDescuento()).isEqualByComparingTo("200.00");
+
+            DatosRespuestaCatalogoPage ordenados = productoService.listarFacetado(
+                    null, null, null, null, null, new LinkedMultiValueMap<>(),
+                    PageRequest.of(0, 10, Sort.by(Sort.Order.asc("precioVenta"))));
+
+            assertThat(ordenados.content()).extracting(DatosRespuestaProducto::id).containsExactly(10L, 20L);
         }
     }
 }

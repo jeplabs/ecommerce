@@ -3,6 +3,7 @@ package com.jeplabs.ecommerce.domain.producto;
 import com.jeplabs.ecommerce.domain.categoria.Categoria;
 import com.jeplabs.ecommerce.domain.categoria.CategoriaRepository;
 import com.jeplabs.ecommerce.domain.categoria.DatosRespuestaCategoria;
+import com.jeplabs.ecommerce.domain.promocion.PromocionService;
 import com.jeplabs.ecommerce.infra.config.MonedaConfig;
 import lombok.RequiredArgsConstructor;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -37,6 +38,17 @@ public class ProductoService {
 
     @Autowired(required = false)
     private MonedaConfig monedaConfig;
+
+    @Autowired(required = false)
+    private PromocionService promocionService;
+
+    private PromocionService.ContextoPromocionesVigentes obtenerContextoPromociones() {
+        if (promocionService == null) {
+            return PromocionService.ContextoPromocionesVigentes.vacio();
+        }
+        PromocionService.ContextoPromocionesVigentes ctx = promocionService.prepararContextoVigentes();
+        return ctx != null ? ctx : PromocionService.ContextoPromocionesVigentes.vacio();
+    }
 
     private Map<String, Set<String>> obtenerMapaSinonimos() {
         if (busquedaSinonimoService == null) {
@@ -83,21 +95,35 @@ public class ProductoService {
             }
         }
 
-        ordenarProductos(productos, pageable.getSort(), puntajes, !consulta.estaVacia());
+        ordenarProductos(productos, pageable.getSort(), puntajes, !consulta.estaVacia(), null);
+        PromocionService.ContextoPromocionesVigentes contextoPromo = obtenerContextoPromociones();
         List<DatosRespuestaProducto> content = sublistaPaginada(productos, pageable)
                 .stream()
-                .map(DatosRespuestaProducto::new)
+                .map(p -> new DatosRespuestaProducto(p, contextoPromo))
                 .toList();
         return new PageImpl<>(content, pageable, productos.size());
     }
 
-    // Listado público avanzado con facetas, búsqueda multicampo con sinónimos, jerarquía y ordenamiento global multi-página
+    // Sobrecarga retrocompatible
     @Transactional(readOnly = true)
     public DatosRespuestaCatalogoPage listarFacetado(
             String nombre,
             Long categoriaId,
             Double precioMin,
             Double precioMax,
+            org.springframework.util.MultiValueMap<String, String> params,
+            Pageable pageable) {
+        return listarFacetado(nombre, categoriaId, precioMin, precioMax, null, params, pageable);
+    }
+
+    // Listado público avanzado con facetas, búsqueda multicampo con sinónimos, jerarquía, promociones y ordenamiento global multi-página
+    @Transactional(readOnly = true)
+    public DatosRespuestaCatalogoPage listarFacetado(
+            String nombre,
+            Long categoriaId,
+            Double precioMin,
+            Double precioMax,
+            Boolean enPromocion,
             org.springframework.util.MultiValueMap<String, String> params,
             Pageable pageable) {
 
@@ -121,7 +147,9 @@ public class ProductoService {
         List<Producto> productosBase = productoRepositorio.buscarActivosSinPaginacion(
                 null, filtro.filtrar(), filtro.categoriaIds());
 
-        // 2. Filtros dinámicos en memoria (búsqueda multicampo + relevancia, precio y specs)
+        PromocionService.ContextoPromocionesVigentes contextoPromo = obtenerContextoPromociones();
+
+        // 2. Filtros dinámicos en memoria (búsqueda multicampo + relevancia, precio, promoción y specs)
         Map<Long, Integer> puntajesRelevancia = new HashMap<>();
         List<Producto> filtrados = new ArrayList<>();
         for (Producto p : productosBase) {
@@ -135,10 +163,17 @@ public class ProductoService {
                 puntajesRelevancia.put(p.getId(), score);
             }
 
+            BigDecimal precioBaseActual = obtenerPrecioVentaActual(p);
+            if (Boolean.TRUE.equals(enPromocion)) {
+                if (!contextoPromo.calcularParaProducto(p, precioBaseActual).tienePromocion()) {
+                    continue;
+                }
+            }
+
             if (precioMin != null || precioMax != null) {
-                BigDecimal precioActual = obtenerPrecioVentaActual(p);
-                if (precioMin != null && precioActual.compareTo(BigDecimal.valueOf(precioMin)) < 0) matches = false;
-                if (precioMax != null && precioActual.compareTo(BigDecimal.valueOf(precioMax)) > 0) matches = false;
+                BigDecimal precioEfectivo = contextoPromo.obtenerPrecioEfectivo(p, precioBaseActual);
+                if (precioMin != null && precioEfectivo.compareTo(BigDecimal.valueOf(precioMin)) < 0) matches = false;
+                if (precioMax != null && precioEfectivo.compareTo(BigDecimal.valueOf(precioMax)) > 0) matches = false;
             }
 
             if (matches && params != null) {
@@ -205,7 +240,7 @@ public class ProductoService {
         });
 
         // 4. Ordenamiento global antes de cortar la página (relevancia automática si hay búsqueda sin sort explícito)
-        ordenarProductos(filtrados, pageable.getSort(), puntajesRelevancia, !consulta.estaVacia());
+        ordenarProductos(filtrados, pageable.getSort(), puntajesRelevancia, !consulta.estaVacia(), contextoPromo);
 
         // 5. Paginación Manual sobre la lista ya ordenada
         int totalElements = filtrados.size();
@@ -220,7 +255,9 @@ public class ProductoService {
         boolean isFirst = !pageable.isPaged() || pageable.getPageNumber() == 0;
         boolean isLast = end >= totalElements;
 
-        List<DatosRespuestaProducto> content = paginatedList.stream().map(DatosRespuestaProducto::new).toList();
+        List<DatosRespuestaProducto> content = paginatedList.stream()
+                .map(p -> new DatosRespuestaProducto(p, contextoPromo))
+                .toList();
 
         return new DatosRespuestaCatalogoPage(
                 content,
@@ -235,7 +272,7 @@ public class ProductoService {
     }
 
     private boolean isReservedParam(String key) {
-        return java.util.Set.of("search", "nombre", "categoriaId", "precioMin", "precioMax", "page", "size", "sort").contains(key);
+        return java.util.Set.of("search", "nombre", "categoriaId", "precioMin", "precioMax", "enPromocion", "page", "size", "sort").contains(key);
     }
 
     private String normalizeSpecDisplay(Object raw) {
@@ -248,34 +285,37 @@ public class ProductoService {
     }
 
     // Validación para el endpoint público, lista solo productos que estén activos
+    @Transactional(readOnly = true)
     public DatosRespuestaProducto buscarPorId(Long id) {
-        return new DatosRespuestaProducto(buscarProductoActivo(id));
+        return new DatosRespuestaProducto(buscarProductoActivo(id), obtenerContextoPromociones());
     }
 
     // Validación para el endpoint público, lista producto con sku si producto esta activo
+    @Transactional(readOnly = true)
     public DatosRespuestaProducto buscarPorSku(String sku) {
         Producto producto = productoRepositorio.findBySku(sku)
                 .orElseThrow(() -> new IllegalArgumentException("Producto no encontrado con SKU: " + sku));
         if (!producto.getEstado().esVisibleParaCliente()) {
             throw new IllegalArgumentException("Producto no encontrado con SKU: " + sku);
         }
-        return new DatosRespuestaProducto(producto);
+        return new DatosRespuestaProducto(producto, obtenerContextoPromociones());
     }
 
     // Validación para el endpoint público, lista producto con slug si producto esta activo
+    @Transactional(readOnly = true)
     public DatosRespuestaProducto buscarPorSlug(String slug) {
         Producto producto = productoRepositorio.findBySlug(slug)
                 .orElseThrow(() -> new IllegalArgumentException("Producto no encontrado con slug: " + slug));
         if (!producto.getEstado().esVisibleParaCliente()) {
             throw new IllegalArgumentException("Producto no encontrado con slug: " + slug);
         }
-        return new DatosRespuestaProducto(producto);
+        return new DatosRespuestaProducto(producto, obtenerContextoPromociones());
     }
 
     // Vista admin con precio de costo y margen
     @Transactional(readOnly = true)
     public DatosRespuestaProductoAdmin buscarAdminPorId(Long id) {
-        return new DatosRespuestaProductoAdmin(buscarProducto(id));
+        return new DatosRespuestaProductoAdmin(buscarProducto(id), obtenerContextoPromociones());
     }
 
     // Al crear un producto, registra el precio inicial en el historial.
@@ -408,11 +448,12 @@ public class ProductoService {
             }
         }
 
-        ordenarProductos(productos, pageable.getSort(), puntajes, !consulta.estaVacia());
+        ordenarProductos(productos, pageable.getSort(), puntajes, !consulta.estaVacia(), null);
 
+        PromocionService.ContextoPromocionesVigentes contextoPromo = obtenerContextoPromociones();
         List<DatosRespuestaProductoAdmin> content = sublistaPaginada(productos, pageable)
                 .stream()
-                .map(DatosRespuestaProductoAdmin::new)
+                .map(p -> new DatosRespuestaProductoAdmin(p, contextoPromo))
                 .toList();
 
         return new PageImpl<>(content, pageable, productos.size());
@@ -449,7 +490,8 @@ public class ProductoService {
             List<Producto> productos,
             Sort sort,
             Map<Long, Integer> puntajesRelevancia,
-            boolean tieneBusqueda) {
+            boolean tieneBusqueda,
+            PromocionService.ContextoPromocionesVigentes contextoPromo) {
         if (productos.size() <= 1) {
             return;
         }
@@ -461,7 +503,7 @@ public class ProductoService {
                         ? Comparator.comparingInt(p -> puntajesRelevancia != null
                                 ? puntajesRelevancia.getOrDefault(p.getId(), 0)
                                 : 0)
-                        : comparadorPorPropiedad(order.getProperty());
+                        : comparadorPorPropiedad(order.getProperty(), contextoPromo);
                 if (order.isDescending()) {
                     c = c.reversed();
                 }
@@ -473,20 +515,24 @@ public class ProductoService {
                 comparador = Comparator.<Producto>comparingInt(
                         p -> puntajesRelevancia.getOrDefault(p.getId(), 0))
                         .reversed()
-                        .thenComparing(comparadorPorPropiedad("nombre"));
+                        .thenComparing(comparadorPorPropiedad("nombre", contextoPromo));
             } else {
-                comparador = comparadorPorPropiedad("nombre");
+                comparador = comparadorPorPropiedad("nombre", contextoPromo);
             }
         }
         comparador = comparador.thenComparing(Producto::getId, Comparator.nullsLast(Comparator.naturalOrder()));
         productos.sort(comparador);
     }
 
-    private Comparator<Producto> comparadorPorPropiedad(String property) {
+    private Comparator<Producto> comparadorPorPropiedad(
+            String property,
+            PromocionService.ContextoPromocionesVigentes contextoPromo) {
         String prop = property == null ? "nombre" : property.trim().toLowerCase(Locale.ROOT);
         return switch (prop) {
             case "precioventa", "precio", "price" ->
-                    Comparator.comparing(ProductoService::obtenerPrecioVentaActual);
+                    Comparator.comparing(p -> contextoPromo != null
+                            ? contextoPromo.obtenerPrecioEfectivo(p, obtenerPrecioVentaActual(p))
+                            : obtenerPrecioVentaActual(p));
             case "preciocosto" ->
                     Comparator.comparing(ProductoService::obtenerPrecioCostoActual);
             case "margenporcentaje", "margen" ->

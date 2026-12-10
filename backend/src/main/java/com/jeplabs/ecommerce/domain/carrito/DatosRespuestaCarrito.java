@@ -1,5 +1,7 @@
 package com.jeplabs.ecommerce.domain.carrito;
 
+import com.jeplabs.ecommerce.domain.promocion.PromocionService;
+
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
 import java.util.List;
@@ -14,16 +16,23 @@ public record DatosRespuestaCarrito(
         DatosExpiracionCarrito expiracion
 ) {
     public DatosRespuestaCarrito(Carrito carrito) {
-        this(carrito, null);
+        this(carrito, null, PromocionService.ContextoPromocionesVigentes.vacio());
     }
 
     public DatosRespuestaCarrito(Carrito carrito, DatosExpiracionCarrito expiracion) {
+        this(carrito, expiracion, PromocionService.ContextoPromocionesVigentes.vacio());
+    }
+
+    public DatosRespuestaCarrito(
+            Carrito carrito,
+            DatosExpiracionCarrito expiracion,
+            PromocionService.ContextoPromocionesVigentes contextoPromociones) {
         this(
                 carrito.getId(),
                 carrito.getEstado(),
                 carrito.getExpiraAt(),
                 carrito.getItems().stream()
-                        .map(DatosRespuestaCarritoItem::new)
+                        .map(item -> new DatosRespuestaCarritoItem(item, contextoPromociones))
                         .toList(),
                 carrito.getItems().stream()
                         .map(CarritoItem::calcularSubtotal)

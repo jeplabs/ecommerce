@@ -46,6 +46,10 @@ public class CarritoItem {
         this.cantidad = nuevaCantidad;
     }
 
+    public void actualizarPrecioUnitario(BigDecimal nuevoPrecioUnitario) {
+        this.precioUnitario = nuevoPrecioUnitario;
+    }
+
     public BigDecimal calcularSubtotal() {
         return precioUnitario.multiply(BigDecimal.valueOf(cantidad));
     }

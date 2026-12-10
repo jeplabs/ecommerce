@@ -43,11 +43,15 @@ public class ProductoController {
             @RequestParam(required = false) Long categoriaId,
             @RequestParam(required = false) Double precioMin,
             @RequestParam(required = false) Double precioMax,
+            @RequestParam(required = false) Boolean enPromocion,
             @RequestParam org.springframework.util.MultiValueMap<String, String> specs,
             @PageableDefault(size = 12) Pageable pageable) {
         // Fallback para mantener compatibilidad si el frontend envia "nombre" en lugar de "search"
         String nombreFinal = search != null ? search : specs.getFirst("nombre");
-        return ResponseEntity.ok(service.listarFacetado(nombreFinal, categoriaId, precioMin, precioMax, specs, pageable));
+        if (enPromocion == null) {
+            return ResponseEntity.ok(service.listarFacetado(nombreFinal, categoriaId, precioMin, precioMax, specs, pageable));
+        }
+        return ResponseEntity.ok(service.listarFacetado(nombreFinal, categoriaId, precioMin, precioMax, enPromocion, specs, pageable));
     }
 
     @Operation(
