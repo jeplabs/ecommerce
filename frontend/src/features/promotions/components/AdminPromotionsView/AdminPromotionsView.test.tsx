@@ -66,14 +66,44 @@ describe('AdminPromotionsView', () => {
         await user.type(screen.getByLabelText(/Fecha y hora de inicio/i), '2026-06-01T00:00');
         await user.type(screen.getByLabelText(/Fecha y hora de fin/i), '2026-06-30T23:59');
 
-        // Seleccionar una categoría del árbol
+        // Seleccionar una categoría del árbol y buscar + seleccionar un producto
         const categoryCheckbox = await screen.findByLabelText(/Electrónica/i);
         await user.click(categoryCheckbox);
+
+        const productSearch = screen.getByLabelText(/Buscar productos/i);
+        await user.type(productSearch, 'Producto de prueba');
+        const productCheckbox = await screen.findByLabelText(/Producto de prueba/i);
+        await user.click(productCheckbox);
 
         await user.click(screen.getByRole('button', { name: 'Crear promoción' }));
 
         await waitFor(() => expect(screen.getByText('Promo Verano')).toBeInTheDocument());
         expect(screen.getByText('-25%')).toBeInTheDocument();
+    });
+
+    it('permite editar una promoción existente y pausarla desde la tabla', async () => {
+        const user = userEvent.setup();
+        renderPromotionsView();
+
+        await waitFor(() => expect(screen.getByText('Black Friday 2026')).toBeInTheDocument());
+
+        await user.click(screen.getByRole('button', { name: 'Editar Black Friday 2026' }));
+        expect(screen.getByRole('heading', { name: 'Editar promoción' })).toBeInTheDocument();
+
+        const nameInput = screen.getByLabelText(/Nombre de la campaña/i);
+        await user.clear(nameInput);
+        await user.type(nameInput, 'Black Friday Extendido');
+
+        await user.click(screen.getByRole('button', { name: 'Guardar cambios' }));
+
+        await waitFor(() => expect(screen.getByText('Black Friday Extendido')).toBeInTheDocument());
+
+        await user.click(screen.getByRole('button', { name: 'Pausar Black Friday Extendido' }));
+        await waitFor(() =>
+            expect(
+                screen.getByRole('button', { name: 'Activar Black Friday Extendido' })
+            ).toBeInTheDocument()
+        );
     });
 
     it('permite eliminar una promoción tras confirmar en el diálogo', async () => {

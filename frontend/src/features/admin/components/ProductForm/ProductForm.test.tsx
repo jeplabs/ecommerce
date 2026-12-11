@@ -93,4 +93,64 @@ describe('ProductForm', () => {
 
         await waitFor(() => expect(onSubmit).toHaveBeenCalledTimes(1));
     });
+
+    it('rechaza precios decimales en CLP y permite gestionar categorías adicionales, imágenes y specs', async () => {
+        const user = userEvent.setup();
+        const onSubmit = vi.fn().mockResolvedValue(undefined);
+
+        renderProductForm({ onSubmit });
+
+        await user.type(screen.getByLabelText(/^SKU$/i), 'SKU-CLP-01');
+        await user.type(screen.getByLabelText(/^Nombre$/i), 'Monitor 4K');
+        await user.type(screen.getByLabelText(/^Descripción$/i), 'Monitor profesional');
+        await user.selectOptions(screen.getByLabelText(/^Moneda$/i), 'CLP');
+        await user.type(screen.getByLabelText(/^Precio$/i), '199.50');
+        await user.type(screen.getByLabelText(/^Stock$/i), '5');
+        await user.selectOptions(
+            screen.getByLabelText(/^Categoria$/i),
+            String(mockCategories[0]!.id)
+        );
+        await user.selectOptions(
+            screen.getByLabelText(/^Subcategoria$/i),
+            String(mockCategories[0]!.subcategorias[0]!.id)
+        );
+
+        // Categoría adicional: agregar y remover
+        await user.click(screen.getByRole('button', { name: /Agregar categoría/i }));
+        expect(screen.getByText('Categoria Adicional')).toBeInTheDocument();
+        await user.click(screen.getByRole('button', { name: /Quitar|Eliminar/i }));
+        expect(screen.queryByText('Categoria Adicional')).not.toBeInTheDocument();
+
+        // Imágenes: agregar 2 URLs, marcar la segunda como principal y eliminar una
+        const urlInput = screen.getByPlaceholderText(/https:\/\/ejemplo\.com\/imagen\.jpg/i);
+        await user.type(urlInput, 'https://cdn.example.com/img1.webp');
+        await user.click(screen.getByRole('button', { name: /Agregar URL/i }));
+        await user.type(urlInput, 'https://cdn.example.com/img2.webp');
+        await user.click(screen.getByRole('button', { name: /Agregar URL/i }));
+
+        await user.click(screen.getByTitle('Marcar como principal'));
+        const confirmSpy = vi.spyOn(window, 'confirm').mockReturnValue(true);
+        const deleteImageBtns = screen.getAllByRole('button', { name: 'Eliminar imagen' });
+        await user.click(deleteImageBtns[0]!);
+        confirmSpy.mockRestore();
+        expect(screen.getAllByRole('button', { name: 'Eliminar imagen' })).toHaveLength(1);
+
+        // Spec: agregar y eliminar fila
+        await user.click(screen.getByRole('button', { name: /\+ Agregar/i }));
+        await user.click(screen.getByRole('button', { name: 'Eliminar característica' }));
+
+        // Validar rechazo de decimales en CLP
+        await user.click(screen.getByRole('button', { name: 'Agregar Producto' }));
+        expect(
+            await screen.findByText(/pesos chilenos \(CLP\) el precio debe ser un número entero/i)
+        ).toBeInTheDocument();
+        expect(onSubmit).not.toHaveBeenCalled();
+
+        // Corregir a entero válido en CLP y enviar
+        const priceInput = screen.getByLabelText(/^Precio$/i);
+        await user.clear(priceInput);
+        await user.type(priceInput, '199990');
+        await user.click(screen.getByRole('button', { name: 'Agregar Producto' }));
+        await waitFor(() => expect(onSubmit).toHaveBeenCalledTimes(1));
+    });
 });

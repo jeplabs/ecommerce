@@ -187,4 +187,93 @@ describe('useAdminBanners', () => {
         });
         expect(mockShowSuccess).toHaveBeenCalledWith('Banner eliminado definitivamente');
     });
+
+    it('actualiza un banner, reordena hacia abajo (moveDown) y revierte si falla toggle/reorder', async () => {
+        vi.spyOn(bannerApi, 'actualizarAdmin').mockResolvedValue({
+            ...mockBanners[0]!,
+            titulo: 'Banner 1 Editado',
+        });
+        vi.spyOn(bannerApi, 'reordenarAdmin')
+            .mockResolvedValueOnce([
+                { ...mockBanners[1]!, orden: 1 },
+                { ...mockBanners[0]!, titulo: 'Banner 1 Editado', orden: 2 },
+            ])
+            .mockRejectedValueOnce(new Error('Fallo al reordenar'));
+        vi.spyOn(bannerApi, 'toggleEstadoAdmin').mockRejectedValueOnce(
+            new Error('Fallo al cambiar estado')
+        );
+
+        const { result } = renderHook(() => useAdminBanners('HERO_CAROUSEL'), {
+            wrapper: createQueryWrapper(),
+        });
+
+        await waitFor(() => expect(result.current.loading).toBe(false));
+
+        let updatedOk = false;
+        await act(async () => {
+            updatedOk = await result.current.updateBanner(1, {
+                titulo: 'Banner 1 Editado',
+                desktopUrl: 'https://test/1.png',
+            });
+        });
+        expect(updatedOk).toBe(true);
+        await waitFor(() =>
+            expect(result.current.banners.find((b) => b.id === 1)?.titulo).toBe('Banner 1 Editado')
+        );
+
+        let movedDown = false;
+        await act(async () => {
+            movedDown = await result.current.moveDown(0);
+        });
+        expect(movedDown).toBe(true);
+        await waitFor(() => expect(result.current.banners[0]?.id).toBe(2));
+
+        // Rollback en error de toggleEstado
+        let toggleOk = true;
+        await act(async () => {
+            toggleOk = await result.current.toggleEstado(2);
+        });
+        expect(toggleOk).toBe(false);
+        expect(mockShowError).toHaveBeenCalledWith('Fallo al cambiar estado');
+
+        // Rollback en error de reordenamiento
+        let reorderOk = true;
+        await act(async () => {
+            reorderOk = await result.current.moveDown(0);
+        });
+        expect(reorderOk).toBe(false);
+        expect(mockShowError).toHaveBeenCalledWith('Fallo al reordenar');
+    });
+
+    it('retorna false y muestra toast de error si fallan create, update o delete', async () => {
+        vi.spyOn(bannerApi, 'crearAdmin').mockRejectedValueOnce(new Error('Error creando'));
+        vi.spyOn(bannerApi, 'actualizarAdmin').mockRejectedValueOnce(new Error('Error editando'));
+        vi.spyOn(bannerApi, 'eliminarAdmin').mockRejectedValueOnce(new Error('Error eliminando'));
+
+        const { result } = renderHook(() => useAdminBanners('HERO_CAROUSEL'), {
+            wrapper: createQueryWrapper(),
+        });
+
+        await waitFor(() => expect(result.current.loading).toBe(false));
+
+        await act(async () => {
+            expect(
+                await result.current.createBanner({
+                    titulo: 'Bad',
+                    desktopUrl: 'https://test/x.png',
+                })
+            ).toBe(false);
+            expect(
+                await result.current.updateBanner(1, {
+                    titulo: 'Bad',
+                    desktopUrl: 'https://test/x.png',
+                })
+            ).toBe(false);
+            expect(await result.current.deleteBanner(1)).toBe(false);
+        });
+
+        expect(mockShowError).toHaveBeenCalledWith('Error creando');
+        expect(mockShowError).toHaveBeenCalledWith('Error editando');
+        expect(mockShowError).toHaveBeenCalledWith('Error eliminando');
+    });
 });

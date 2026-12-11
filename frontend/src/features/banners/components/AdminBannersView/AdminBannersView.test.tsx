@@ -1,17 +1,22 @@
 import type { ReactNode } from 'react';
 import { MemoryRouter } from 'react-router-dom';
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
-import { beforeEach, describe, expect, it } from 'vitest';
+import { render, screen, waitFor, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { http, HttpResponse } from 'msw';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { AppProviders } from '@/app/providers/AppProviders';
+import { createAppQueryClient } from '@/lib/react-query';
+import { server } from '@/test/msw/server';
 import AdminBannersView from './AdminBannersView';
 import { resetDynamicBanners } from '@/test/msw/fixtures/banners-registry';
-import { setAccessToken } from '@/lib/auth-token-store';
+import { clearAuthTokens, setAccessToken } from '@/lib/auth-token-store';
 import { mockAdminAuthTokenResponse } from '@/test/msw/fixtures/auth';
 
 function renderWithProviders(ui: ReactNode) {
+    const queryClient = createAppQueryClient();
     return render(
         <MemoryRouter initialEntries={['/admin/banners']}>
-            <AppProviders>{ui}</AppProviders>
+            <AppProviders queryClient={queryClient}>{ui}</AppProviders>
         </MemoryRouter>
     );
 }
@@ -24,6 +29,10 @@ describe('AdminBannersView', () => {
         localStorage.setItem('rol', 'ROLE_ADMIN');
     });
 
+    afterEach(() => {
+        clearAuthTokens();
+    });
+
     it('renderiza título, estadísticas y los banners de prueba de MSW', async () => {
         renderWithProviders(<AdminBannersView />);
 
@@ -34,37 +43,103 @@ describe('AdminBannersView', () => {
 
         await waitFor(() => {
             expect(screen.getByText('Tecnología de Vanguardia')).toBeInTheDocument();
-            expect(screen.getByText('Audio & Auriculares Pro')).toBeInTheDocument();
         });
-
+        expect(screen.getByText('Audio & Auriculares Pro')).toBeInTheDocument();
         expect(screen.getByText(/total de banners:/i)).toBeInTheDocument();
         expect(screen.getByText(/activos en tienda:/i)).toBeInTheDocument();
     });
 
-    it('abre el modal de creación al pulsar el botón + Nuevo Banner', async () => {
+    it('crea un nuevo banner desde el modal y lo muestra en la tabla', async () => {
+        const user = userEvent.setup();
         renderWithProviders(<AdminBannersView />);
 
         await waitFor(() => {
             expect(screen.getByText('Tecnología de Vanguardia')).toBeInTheDocument();
         });
 
-        fireEvent.click(screen.getByRole('button', { name: /\+ nuevo banner/i }));
+        await user.click(screen.getByRole('button', { name: /\+ nuevo banner/i }));
 
-        expect(screen.getByRole('heading', { name: /nuevo banner para home/i })).toBeInTheDocument();
-        expect(screen.getByLabelText(/título descriptivo/i)).toBeInTheDocument();
+        const dialog = screen.getByRole('dialog');
+        expect(
+            within(dialog).getByRole('heading', { name: /nuevo banner para home/i })
+        ).toBeInTheDocument();
+
+        await user.type(
+            within(dialog).getByLabelText(/título descriptivo del banner/i),
+            'Campaña Invierno 2026'
+        );
+        await user.type(
+            within(dialog).getByLabelText(/imagen para escritorio/i),
+            'https://cdn.example.com/invierno-desktop.webp'
+        );
+        await user.click(within(dialog).getByRole('button', { name: 'Crear banner' }));
+
+        await waitFor(() => {
+            expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+        });
+        expect(await screen.findByText('Campaña Invierno 2026')).toBeInTheDocument();
     });
 
-    it('abre el modal de confirmación de eliminación al pulsar Eliminar', async () => {
+    it('permite editar un banner existente desde el modal', async () => {
+        const user = userEvent.setup();
         renderWithProviders(<AdminBannersView />);
 
         await waitFor(() => {
             expect(screen.getByText('Tecnología de Vanguardia')).toBeInTheDocument();
         });
 
-        const deleteButtons = screen.getAllByRole('button', { name: /eliminar/i });
-        fireEvent.click(deleteButtons[0]!);
+        const editButtons = screen.getAllByRole('button', { name: /editar/i });
+        await user.click(editButtons[0]!);
 
+        const dialog = screen.getByRole('dialog');
+        expect(within(dialog).getByRole('heading', { name: /editar banner/i })).toBeInTheDocument();
+
+        const titleInput = within(dialog).getByLabelText(/título descriptivo del banner/i);
+        await user.clear(titleInput);
+        await user.type(titleInput, 'Tecnología Actualizada 2026');
+        await user.click(within(dialog).getByRole('button', { name: 'Guardar cambios' }));
+
+        await waitFor(() => {
+            expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+        });
+        expect(await screen.findByText('Tecnología Actualizada 2026')).toBeInTheDocument();
+    });
+
+    it('permite cancelar y luego confirmar la eliminación de un banner', async () => {
+        const user = userEvent.setup();
+        renderWithProviders(<AdminBannersView />);
+
+        await waitFor(() => {
+            expect(screen.getByText('Tecnología de Vanguardia')).toBeInTheDocument();
+        });
+
+        // Abrir y cancelar
+        const deleteButtons = screen.getAllByRole('button', { name: /eliminar/i });
+        await user.click(deleteButtons[0]!);
         expect(screen.getByRole('heading', { name: 'Eliminar banner' })).toBeInTheDocument();
-        expect(screen.getByText(/¿estás seguro de que deseas eliminar definitivamente/i)).toBeInTheDocument();
+        await user.click(screen.getByRole('button', { name: 'Cancelar' }));
+        expect(screen.queryByRole('heading', { name: 'Eliminar banner' })).not.toBeInTheDocument();
+
+        // Abrir y confirmar eliminación definitiva
+        await user.click(screen.getAllByRole('button', { name: /eliminar/i })[0]!);
+        await user.click(screen.getByRole('button', { name: 'Eliminar definitivamente' }));
+
+        await waitFor(() => {
+            expect(screen.queryByText('Tecnología de Vanguardia')).not.toBeInTheDocument();
+        });
+    });
+
+    it('muestra alerta de error cuando falla la carga de banners', async () => {
+        server.use(
+            http.get('*/api/banners/admin', () =>
+                HttpResponse.json({ error: 'Error al obtener banners' }, { status: 500 })
+            )
+        );
+
+        renderWithProviders(<AdminBannersView />);
+
+        await waitFor(() => {
+            expect(screen.getByRole('alert')).toBeInTheDocument();
+        });
     });
 });
