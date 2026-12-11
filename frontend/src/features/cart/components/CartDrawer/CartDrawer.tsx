@@ -3,6 +3,7 @@ import { useToast } from '@/stores';
 import { Button } from '@/components/ui/Button';
 import buttonStyles from '@/components/ui/Button/Button.module.css';
 import { ProductImage } from '@/components/ui/ProductImage';
+import { PriceDisplay } from '@/components/ui/PriceDisplay';
 import clsx from 'clsx';
 import { Link, useNavigate } from 'react-router-dom';
 import { useState, useEffect } from 'react';
@@ -203,9 +204,20 @@ export default function CartDrawer({ isOpen, onClose }: CartDrawerProps) {
                                         </button>
                                     </div>
                                     <div className={styles.itemQuantityAndPrice}>
-                                        <p className={styles.itemMeta}>
-                                            {item.quantity} x {formatCurrency(item.price)}
-                                        </p>
+                                        {item.tienePromocion && item.precioOriginal != null ? (
+                                            <PriceDisplay
+                                                precioNormal={item.precioOriginal}
+                                                tienePromocion={true}
+                                                precioConDescuento={item.price}
+                                                porcentajeDescuento={item.porcentajeDescuento}
+                                                montoDescuento={item.montoDescuentoUnitario}
+                                                size="sm"
+                                            />
+                                        ) : (
+                                            <p className={styles.itemMeta}>
+                                                {item.quantity} x {formatCurrency(item.price)}
+                                            </p>
+                                        )}
                                         <p className={styles.itemSubtotal}>
                                             Subtotal: {formatCurrency(item.price * item.quantity)}
                                         </p>

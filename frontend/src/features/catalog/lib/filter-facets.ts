@@ -132,6 +132,7 @@ export function createDefaultFiltros(opciones: CatalogFilterOpciones): CatalogFi
         specs: createEmptySpecs(opciones?.facetKeys),
         precioMin: opciones?.precioMin ?? 0,
         precioMax: opciones?.precioMax ?? 10000,
+        enPromocion: false,
     };
 }
 
@@ -149,6 +150,7 @@ export function mergeFiltrosWithFacets(
         specs,
         precioMin: filtros.precioMin ?? base.precioMin,
         precioMax: filtros.precioMax ?? base.precioMax,
+        enPromocion: Boolean(filtros.enPromocion),
     };
 }
 
@@ -177,10 +179,14 @@ export function applyProductFilters(
     let resultado = [...productos];
 
     if (filtros) {
-        const { precioMin, precioMax, specs } = filtros;
+        const { precioMin, precioMax, specs, enPromocion } = filtros;
         resultado = resultado.filter((p) => {
-            const price = Number(p.precioVenta) || 0;
-            if (price < precioMin || price > precioMax) return false;
+            if (enPromocion && !p.tienePromocion) return false;
+            const effectivePrice =
+                p.tienePromocion && p.precioConDescuento != null
+                    ? Number(p.precioConDescuento)
+                    : Number(p.precioVenta) || 0;
+            if (effectivePrice < precioMin || effectivePrice > precioMax) return false;
             return productMatchesSpecs(p, specs);
         });
     }
@@ -207,5 +213,6 @@ export function countActiveFilters(
     const defMax = opciones?.precioMax ?? 10000;
     if (filtros.precioMin !== defMin) count += 1;
     if (filtros.precioMax !== defMax) count += 1;
+    if (filtros.enPromocion) count += 1;
     return count;
 }

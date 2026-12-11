@@ -39,6 +39,10 @@ export const cartItemApiSchema = z.object({
     cantidad: z.number().int().positive(),
     precioUnitario: moneySchema,
     subtotal: moneySchema,
+    tienePromocion: z.boolean().optional(),
+    precioOriginal: moneySchema.nullable().optional(),
+    porcentajeDescuento: moneySchema.nullable().optional(),
+    montoDescuentoUnitario: moneySchema.nullable().optional(),
 });
 
 /** {@code DatosRespuestaCarrito}. */

@@ -1,0 +1,133 @@
+.page {
+    display: flex;
+    flex-direction: column;
+    gap: 1.25rem;
+    max-width: 1200px;
+    margin: 0 auto;
+    padding: 1.5rem 1rem 3rem;
+}
+
+.header {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 1rem;
+}
+
+.titleArea {
+    display: flex;
+    flex-direction: column;
+    gap: 0.3rem;
+}
+
+.headerTitle {
+    margin: 0;
+    font-size: 1.75rem;
+    color: var(--text);
+}
+
+.lead {
+    margin: 0;
+    font-size: 0.92rem;
+    color: var(--muted);
+}
+
+.statsBar {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 1.25rem;
+    padding: 0.9rem 1.25rem;
+    border-radius: 12px;
+    background: var(--surface);
+    border: 1px solid var(--border);
+}
+
+.statItem {
+    display: flex;
+    align-items: center;
+    gap: 0.45rem;
+    font-size: 0.9rem;
+    color: var(--muted);
+}
+
+.statValue {
+    font-weight: 700;
+    color: var(--text);
+}
+
+.filterBar {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.5rem;
+}
+
+.filterChip {
+    padding: 0.4rem 0.9rem;
+    border-radius: 9999px;
+    border: 1px solid var(--border2);
+    background: var(--surface);
+    color: var(--muted);
+    font-size: 0.85rem;
+    font-weight: 500;
+    cursor: pointer;
+    transition: all 0.15s ease;
+}
+
+.filterChip:hover {
+    color: var(--text);
+    border-color: var(--indigo);
+}
+
+.filterChipActive {
+    background: rgba(99, 102, 241, 0.2);
+    border-color: var(--indigo);
+    color: var(--text);
+}
+
+.errorState {
+    padding: 0.9rem 1.1rem;
+    border-radius: 10px;
+    border: 1px solid rgba(239, 68, 68, 0.45);
+    background: rgba(239, 68, 68, 0.12);
+    color: #fca5a5;
+}
+
+.confirmOverlay {
+    position: fixed;
+    inset: 0;
+    background: rgba(0, 0, 0, 0.72);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 1rem;
+    z-index: 1000;
+}
+
+.confirmDialog {
+    width: 100%;
+    max-width: 440px;
+    background: var(--surface);
+    border: 1px solid var(--border2);
+    border-radius: 12px;
+    padding: 1.5rem;
+    color: var(--text);
+}
+
+.confirmDialog h2 {
+    margin: 0 0 0.75rem;
+    font-size: 1.15rem;
+}
+
+.confirmDialog p {
+    margin: 0 0 1.25rem;
+    color: var(--muted);
+    font-size: 0.92rem;
+    line-height: 1.5;
+}
+
+.confirmActions {
+    display: flex;
+    justify-content: flex-end;
+    gap: 0.75rem;
+}

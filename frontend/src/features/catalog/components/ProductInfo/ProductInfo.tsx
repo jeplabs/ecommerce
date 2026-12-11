@@ -5,6 +5,7 @@ import { useToast } from '@/stores';
 import type { ProductApi } from '../../types';
 import type { CartActionResult } from '@/features/cart';
 import { Button } from '@/components/ui/Button';
+import { PriceDisplay } from '@/components/ui/PriceDisplay';
 import { FavoriteButton } from '@/features/favorites/components/FavoriteButton/FavoriteButton';
 import styles from './ProductInfo.module.css';
 
@@ -68,7 +69,25 @@ export function ProductInfo({ producto, precioFormateado, onAddToCart }: Product
                 </div>
             </div>
 
-            <div className={styles.price}>{precioFormateado}</div>
+            {producto.tienePromocion && producto.precioConDescuento != null ? (
+                <div className={styles.price}>
+                    {producto.promocionNombre && (
+                        <span className={styles.metaBadge} style={{ marginBottom: '0.4rem', display: 'inline-block' }}>
+                            {producto.promocionNombre}
+                        </span>
+                    )}
+                    <PriceDisplay
+                        precioNormal={producto.precioVenta}
+                        tienePromocion={true}
+                        precioConDescuento={producto.precioConDescuento}
+                        porcentajeDescuento={producto.porcentajeDescuento}
+                        montoDescuento={producto.montoDescuento}
+                        size="lg"
+                    />
+                </div>
+            ) : (
+                <div className={styles.price}>{precioFormateado}</div>
+            )}
 
             <div className={styles.shortDesc}>
                 <h2 className={styles.specsTitle}>Características Técnicas: </h2>

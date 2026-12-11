@@ -2,6 +2,7 @@ import { useMemo } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { queryKeys } from '@/lib';
 import { categoriesApi } from '../api/categoriesApi';
+import { getCatalogo } from '../api/catalogApi';
 import { productsApi } from '../api/productsApi';
 import {
     collectSubtreeIdsAndSlugs,
@@ -52,6 +53,12 @@ export function useHomeCatalogSections(
         enabled: Boolean(destacadosCat?.id),
     });
 
+    const promoParams = `enPromocion=true&page=0&size=${sectionSize}`;
+    const { data: promosPage, isLoading: loadingPromos } = useQuery({
+        queryKey: queryKeys.products.publicList(promoParams),
+        queryFn: () => getCatalogo(promoParams),
+    });
+
     const { data: ofertasPage, isLoading: loadingOfertas } = useQuery({
         queryKey: queryKeys.products.byCategory(ofertasCat?.id ?? 0, sectionSize),
         queryFn: () => productsApi.getByCategory(ofertasCat!.id, 0, sectionSize),
@@ -79,6 +86,10 @@ export function useHomeCatalogSections(
     }, [productosEnMemoria, destacadosBranch, destacadosPage]);
 
     const productosOfertas = useMemo<ProductApi[]>(() => {
+        const activePromos = promosPage?.content;
+        if (activePromos && activePromos.length > 0) {
+            return activePromos;
+        }
         const remote = ofertasPage?.content;
         if (remote && remote.length > 0) {
             return remote;
@@ -86,11 +97,11 @@ export function useHomeCatalogSections(
         return (productosEnMemoria || []).filter((p) =>
             matchesCategoryBranch(p, ofertasBranch)
         );
-    }, [productosEnMemoria, ofertasBranch, ofertasPage]);
+    }, [productosEnMemoria, ofertasBranch, ofertasPage, promosPage]);
 
     return {
         productosDestacados,
         productosOfertas,
-        loadingSections: loadingTree || loadingDestacados || loadingOfertas,
+        loadingSections: loadingTree || loadingDestacados || loadingOfertas || loadingPromos,
     };
 }

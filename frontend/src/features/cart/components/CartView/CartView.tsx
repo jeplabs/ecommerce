@@ -3,6 +3,7 @@ import { useToast } from '@/stores';
 import { Button } from '@/components/ui/Button';
 import buttonStyles from '@/components/ui/Button/Button.module.css';
 import { ProductImage } from '@/components/ui/ProductImage';
+import { PriceDisplay } from '@/components/ui/PriceDisplay';
 import clsx from 'clsx';
 import { useMemo } from 'react';
 import { Link } from 'react-router-dom';
@@ -101,10 +102,21 @@ export default function CartView({ onProceedToCheckout }: CartViewProps) {
                                                 <p className={styles.itemName}>{item.name}</p>
                                             </Link>
                                             
-                                            <p className={styles.itemPrice}>
-                                                {formatCurrency(item.price)}{' '}
-                                                <span className={styles.itemPriceUnit}>c/u</span>
-                                            </p>
+                                            {item.tienePromocion && item.precioOriginal != null ? (
+                                                <PriceDisplay
+                                                    precioNormal={item.precioOriginal}
+                                                    tienePromocion={true}
+                                                    precioConDescuento={item.price}
+                                                    porcentajeDescuento={item.porcentajeDescuento}
+                                                    montoDescuento={item.montoDescuentoUnitario}
+                                                    size="sm"
+                                                />
+                                            ) : (
+                                                <p className={styles.itemPrice}>
+                                                    {formatCurrency(item.price)}{' '}
+                                                    <span className={styles.itemPriceUnit}>c/u</span>
+                                                </p>
+                                            )}
                                         </div>
                                     </div>
                                     <div

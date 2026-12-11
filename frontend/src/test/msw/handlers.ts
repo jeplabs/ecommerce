@@ -11,6 +11,16 @@ import {
 } from './fixtures/banners-registry';
 import type { BannerSection } from '@/features/banners';
 import {
+    createDynamicPromotion,
+    deleteDynamicPromotion,
+    getDynamicPromotionById,
+    getDynamicPromotions,
+    getDynamicPublicPromotions,
+    toggleDynamicPromotion,
+    updateDynamicPromotion,
+} from './fixtures/promotions-registry';
+import type { CreatePromotionRequest, UpdatePromotionRequest } from '@/features/promotions';
+import {
     isEmailTaken,
     registerDynamicAuthUser,
     resetDynamicAuthUsers,
@@ -305,8 +315,13 @@ export const handlers = [
         const page = Math.max(0, Number(url.searchParams.get('page') || 0));
         const size = Math.max(1, Number(url.searchParams.get('size') || 12));
         const search = (url.searchParams.get('search') || url.searchParams.get('nombre') || '').trim().toLowerCase();
+        const enPromocion = url.searchParams.get('enPromocion') === 'true';
 
         let items = getDynamicPublicProducts();
+
+        if (enPromocion) {
+            items = items.filter((p) => Boolean(p.tienePromocion));
+        }
 
         if (categoriaId) {
             const id = Number(categoriaId);
@@ -1307,5 +1322,55 @@ export const handlers = [
         } catch {
             return HttpResponse.json({ error: 'Banner no encontrado' }, { status: 404 });
         }
+    }),
+
+    // --- Promociones y Descuentos ---
+    http.get(`${API_BASE}/api/promociones`, () => {
+        return HttpResponse.json(getDynamicPublicPromotions(), { status: 200 });
+    }),
+
+    http.get(`${API_BASE}/api/promociones/admin`, ({ request }) => {
+        const url = new URL(request.url);
+        const estado = url.searchParams.get('estado');
+        return HttpResponse.json(getDynamicPromotions(estado), { status: 200 });
+    }),
+
+    http.get(`${API_BASE}/api/promociones/admin/:id`, ({ params }) => {
+        const promo = getDynamicPromotionById(Number(params.id));
+        if (!promo) {
+            return HttpResponse.json({ error: 'Promoción no encontrada' }, { status: 404 });
+        }
+        return HttpResponse.json(promo, { status: 200 });
+    }),
+
+    http.post(`${API_BASE}/api/promociones`, async ({ request }) => {
+        const body = (await request.json()) as CreatePromotionRequest;
+        const created = createDynamicPromotion(body);
+        return HttpResponse.json(created, { status: 201 });
+    }),
+
+    http.put(`${API_BASE}/api/promociones/:id`, async ({ params, request }) => {
+        const body = (await request.json()) as UpdatePromotionRequest;
+        const updated = updateDynamicPromotion(Number(params.id), body);
+        if (!updated) {
+            return HttpResponse.json({ error: 'Promoción no encontrada' }, { status: 404 });
+        }
+        return HttpResponse.json(updated, { status: 200 });
+    }),
+
+    http.patch(`${API_BASE}/api/promociones/:id/estado`, ({ params }) => {
+        const updated = toggleDynamicPromotion(Number(params.id));
+        if (!updated) {
+            return HttpResponse.json({ error: 'Promoción no encontrada' }, { status: 404 });
+        }
+        return HttpResponse.json(updated, { status: 200 });
+    }),
+
+    http.delete(`${API_BASE}/api/promociones/:id`, ({ params }) => {
+        const deleted = deleteDynamicPromotion(Number(params.id));
+        if (!deleted) {
+            return HttpResponse.json({ error: 'Promoción no encontrada' }, { status: 404 });
+        }
+        return new HttpResponse(null, { status: 204 });
     }),
 ];

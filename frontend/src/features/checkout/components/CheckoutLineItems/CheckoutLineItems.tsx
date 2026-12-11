@@ -1,5 +1,6 @@
 import type { CartItemUiView } from '@/features/cart';
 import { ProductImage } from '@/components/ui/ProductImage';
+import { PriceDisplay } from '@/components/ui/PriceDisplay';
 import { formatCurrency } from '@/utils/format';
 import styles from './CheckoutLineItems.module.css';
 
@@ -31,6 +32,16 @@ export default function CheckoutLineItems({ items }: CheckoutLineItemsProps) {
                                 Cant. {item.quantity}
                                 {item.sku ? ` · SKU ${item.sku}` : ''}
                             </span>
+                            {item.tienePromocion && item.precioOriginal != null && (
+                                <PriceDisplay
+                                    precioNormal={item.precioOriginal}
+                                    tienePromocion={true}
+                                    precioConDescuento={item.price}
+                                    porcentajeDescuento={item.porcentajeDescuento}
+                                    montoDescuento={item.montoDescuentoUnitario}
+                                    size="sm"
+                                />
+                            )}
                         </div>
                         <span className={styles.price}>
                             {formatCurrency(item.subtotal ?? item.price * item.quantity)}

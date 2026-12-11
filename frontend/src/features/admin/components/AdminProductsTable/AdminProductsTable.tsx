@@ -1,6 +1,7 @@
 import clsx from 'clsx';
 import type { ProductAdminApi } from '@/features/catalog';
 import { ProductImage } from '@/components/ui/ProductImage';
+import { PriceDisplay } from '@/components/ui/PriceDisplay';
 import { formatCurrency } from '@/utils/format';
 import styles from './AdminProductsTable.module.css';
 
@@ -110,9 +111,26 @@ export default function AdminProductsTable({
                                         {producto.sku}
                                     </td>
                                     <td className={styles.cellPrice}>
-                                        {producto.precioVenta != null
-                                            ? formatCurrency(producto.precioVenta)
-                                            : 'N/A'}
+                                        {producto.precioVenta != null ? (
+                                            producto.tienePromocion &&
+                                            producto.precioConDescuento != null ? (
+                                                <div title={producto.promocionNombre ?? undefined}>
+                                                    <PriceDisplay
+                                                        precioNormal={producto.precioVenta}
+                                                        tienePromocion={true}
+                                                        precioConDescuento={producto.precioConDescuento}
+                                                        porcentajeDescuento={producto.porcentajeDescuento}
+                                                        montoDescuento={producto.montoDescuento}
+                                                        size="sm"
+                                                        showSavings={false}
+                                                    />
+                                                </div>
+                                            ) : (
+                                                formatCurrency(producto.precioVenta)
+                                            )
+                                        ) : (
+                                            'N/A'
+                                        )}
                                     </td>
                                     <td className={clsx(styles.cellStock, (producto.stock ?? 0) <= 0 && styles.stockZero)}>
                                         {producto.stock ?? 0}

@@ -70,6 +70,17 @@ export function useProductFilterForm({
         [filtros, onFilterChange]
     );
 
+    const toggleEnPromocion = useCallback(
+        ({ draft = false }: ToggleOptions = {}) => {
+            if (draft) {
+                setDraftFiltros((prev) => ({ ...prev, enPromocion: !prev.enPromocion }));
+            } else {
+                onFilterChange({ ...filtros, enPromocion: !filtros.enPromocion });
+            }
+        },
+        [filtros, onFilterChange]
+    );
+
     const clearFiltros = useCallback(
         ({ draft = false }: ToggleOptions = {}) => {
             const limpios = createDefaultFiltros(opciones);
@@ -112,6 +123,7 @@ export function useProductFilterForm({
         draftFiltros,
         toggleSpec,
         setPrice,
+        toggleEnPromocion,
         clearFiltros,
         applyDraft,
     };

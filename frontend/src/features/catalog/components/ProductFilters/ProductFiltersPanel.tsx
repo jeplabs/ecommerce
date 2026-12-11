@@ -15,6 +15,7 @@ type ProductFiltersPanelProps = {
     precioMaxBound: number;
     onSpecToggle: (key: string, value: string) => void;
     onPriceChange: (name: 'precioMin' | 'precioMax', value: string) => void;
+    onTogglePromocion?: () => void;
     onClear: () => void;
     showClear?: boolean;
     idPrefix?: string;
@@ -33,6 +34,7 @@ export default function ProductFiltersPanel({
     precioMaxBound,
     onSpecToggle,
     onPriceChange,
+    onTogglePromocion,
     onClear,
     showClear = true,
     idPrefix = 'filter',
@@ -65,6 +67,21 @@ export default function ProductFiltersPanel({
                     </button>
                 )}
             </div>
+
+            {onTogglePromocion && (
+                <fieldset className={styles.panelGroup}>
+                    <legend className={styles.panelLegend}>Promociones</legend>
+                    <label className={styles.panelOption} htmlFor={`${idPrefix}-en-promocion`}>
+                        <input
+                            id={`${idPrefix}-en-promocion`}
+                            type="checkbox"
+                            checked={Boolean(filtros.enPromocion)}
+                            onChange={onTogglePromocion}
+                        />
+                        <span>Solo en oferta</span>
+                    </label>
+                </fieldset>
+            )}
 
             <fieldset className={styles.panelGroup}>
                 <legend className={styles.panelLegend}>Precio</legend>

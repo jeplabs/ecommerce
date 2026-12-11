@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect, useCallback, type SetStateAction } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useToast } from '@/stores';
@@ -68,10 +68,15 @@ export function useAdminUser(userId: string | number | undefined): UseAdminUserR
         draft && draft.userId === numericId ? draft.rol : (user?.rol || '');
 
     const setRol = useCallback(
-        (nextRol: UserRole | '') => {
-            setDraft({ userId: numericId, rol: nextRol });
+        (action: SetStateAction<UserRole | ''>) => {
+            setDraft((prev) => {
+                const currentRol: UserRole | '' =
+                    prev && prev.userId === numericId ? prev.rol : (user?.rol || '');
+                const nextRol = typeof action === 'function' ? action(currentRol) : action;
+                return { userId: numericId, rol: nextRol };
+            });
         },
-        [numericId]
+        [numericId, user]
     );
 
     const updateRolMutation = useMutation({

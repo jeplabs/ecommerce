@@ -41,6 +41,10 @@ export type CartLineView = {
     cantidad: number;
     precioUnitario: number;
     subtotal: number;
+    tienePromocion?: boolean;
+    precioOriginal?: number | null;
+    porcentajeDescuento?: number | null;
+    montoDescuentoUnitario?: number | null;
     imageUrl?: string | null;
 };
 
@@ -64,6 +68,10 @@ export type CartItemUiView = {
     /** Alias legacy usado en algunos componentes. */
     qty: number;
     subtotal: number;
+    tienePromocion?: boolean;
+    precioOriginal?: number | null;
+    porcentajeDescuento?: number | null;
+    montoDescuentoUnitario?: number | null;
     imageUrl: string;
     altText: string;
 };

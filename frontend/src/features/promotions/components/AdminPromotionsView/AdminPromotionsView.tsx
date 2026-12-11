@@ -1,0 +1,192 @@
+import { useMemo, useState } from 'react';
+import clsx from 'clsx';
+import { Button } from '@/components/ui/Button';
+import { useAdminPromotions } from '../../hooks/useAdminPromotions';
+import { AdminPromotionsTable } from '../AdminPromotionsTable/AdminPromotionsTable';
+import { PromotionModalForm } from '../PromotionModalForm/PromotionModalForm';
+import type {
+    CreatePromotionRequest,
+    PromotionApi,
+    PromotionStatus,
+    UpdatePromotionRequest,
+} from '../../types';
+import styles from './AdminPromotionsView.module.css';
+
+const FILTER_OPTIONS: { value: PromotionStatus | undefined; label: string }[] = [
+    { value: undefined, label: 'Todas' },
+    { value: 'VIGENTE', label: 'Vigentes' },
+    { value: 'PROGRAMADA', label: 'Programadas' },
+    { value: 'EXPIRADA', label: 'Expiradas' },
+    { value: 'INACTIVA', label: 'Inactivas' },
+];
+
+export function AdminPromotionsView() {
+    const [statusFilter, setStatusFilter] = useState<PromotionStatus | undefined>(undefined);
+    const {
+        promotions,
+        loading,
+        error,
+        saving,
+        createPromotion,
+        updatePromotion,
+        toggleEstado,
+        deletePromotion,
+    } = useAdminPromotions(statusFilter);
+
+    const [isFormOpen, setIsFormOpen] = useState(false);
+    const [promotionToEdit, setPromotionToEdit] = useState<PromotionApi | null>(null);
+    const [promotionToDelete, setPromotionToDelete] = useState<PromotionApi | null>(null);
+
+    const stats = useMemo(() => {
+        const total = promotions.length;
+        const vigentes = promotions.filter((p) => p.estadoVigencia === 'VIGENTE').length;
+        const programadas = promotions.filter((p) => p.estadoVigencia === 'PROGRAMADA').length;
+        return { total, vigentes, programadas };
+    }, [promotions]);
+
+    const handleOpenCreate = () => {
+        setPromotionToEdit(null);
+        setIsFormOpen(true);
+    };
+
+    const handleOpenEdit = (promo: PromotionApi) => {
+        setPromotionToEdit(promo);
+        setIsFormOpen(true);
+    };
+
+    const handleSave = async (
+        payload: CreatePromotionRequest | UpdatePromotionRequest
+    ): Promise<boolean> => {
+        if (promotionToEdit) {
+            return updatePromotion(promotionToEdit.id, payload);
+        }
+        return createPromotion(payload);
+    };
+
+    const handleConfirmDelete = async () => {
+        if (!promotionToDelete) return;
+        const ok = await deletePromotion(promotionToDelete.id);
+        if (ok) {
+            setPromotionToDelete(null);
+        }
+    };
+
+    return (
+        <section className={styles.page} aria-label="Gestión de Promociones y Descuentos">
+            <header className={styles.header}>
+                <div className={styles.titleArea}>
+                    <h1 className={styles.headerTitle}>Promociones y Descuentos</h1>
+                    <p className={styles.lead}>
+                        Crea campañas programadas por fecha y aplícalas a productos o categorías completas.
+                    </p>
+                </div>
+                <Button type="button" variant="primary" onClick={handleOpenCreate}>
+                    + Nueva Promoción
+                </Button>
+            </header>
+
+            <div className={styles.statsBar}>
+                <div className={styles.statItem}>
+                    <span>Mostrando:</span>
+                    <span className={styles.statValue}>{stats.total}</span>
+                </div>
+                <div className={styles.statItem}>
+                    <span>Vigentes:</span>
+                    <span className={styles.statValue} style={{ color: '#4ade80' }}>
+                        {stats.vigentes}
+                    </span>
+                </div>
+                <div className={styles.statItem}>
+                    <span>Programadas:</span>
+                    <span className={styles.statValue} style={{ color: '#a5b4fc' }}>
+                        {stats.programadas}
+                    </span>
+                </div>
+            </div>
+
+            <div className={styles.filterBar} role="group" aria-label="Filtrar por estado de vigencia">
+                {FILTER_OPTIONS.map((opt) => (
+                    <button
+                        key={opt.label}
+                        type="button"
+                        className={clsx(
+                            styles.filterChip,
+                            statusFilter === opt.value && styles.filterChipActive
+                        )}
+                        aria-pressed={statusFilter === opt.value}
+                        onClick={() => setStatusFilter(opt.value)}
+                    >
+                        {opt.label}
+                    </button>
+                ))}
+            </div>
+
+            {error && (
+                <div className={styles.errorState} role="alert">
+                    <p>{error}</p>
+                </div>
+            )}
+
+            <AdminPromotionsTable
+                promotions={promotions}
+                loading={loading}
+                saving={saving}
+                onEdit={handleOpenEdit}
+                onToggleEstado={(id) => void toggleEstado(id)}
+                onDelete={(promo) => setPromotionToDelete(promo)}
+            />
+
+            <PromotionModalForm
+                isOpen={isFormOpen}
+                promotionToEdit={promotionToEdit}
+                isSaving={saving}
+                onClose={() => {
+                    setIsFormOpen(false);
+                    setPromotionToEdit(null);
+                }}
+                onSave={handleSave}
+            />
+
+            {promotionToDelete && (
+                <div
+                    className={styles.confirmOverlay}
+                    role="presentation"
+                    onClick={() => !saving && setPromotionToDelete(null)}
+                >
+                    <div
+                        className={styles.confirmDialog}
+                        role="dialog"
+                        aria-modal="true"
+                        aria-labelledby="delete-promo-title"
+                        onClick={(e) => e.stopPropagation()}
+                    >
+                        <h2 id="delete-promo-title">Eliminar promoción</h2>
+                        <p>
+                            ¿Seguro que deseas eliminar la campaña{' '}
+                            <strong>{promotionToDelete.nombre}</strong>? Los precios de los
+                            productos asociados volverán a su valor normal.
+                        </p>
+                        <div className={styles.confirmActions}>
+                            <Button
+                                type="button"
+                                variant="secondary"
+                                disabled={saving}
+                                onClick={() => setPromotionToDelete(null)}
+                            >
+                                Cancelar
+                            </Button>
+                            <Button
+                                type="button"
+                                variant="primary"
+                                disabled={saving}
+                                onClick={handleConfirmDelete}
+                            >
+                                {saving ? 'Eliminando...' : 'Eliminar'}
+                            </Button>
+                        </div>
+                    </div>
+                </div>
+            )}
+        </section>
+    );
+}

@@ -21,6 +21,7 @@ function safeOpciones(opciones: CatalogFilterOpciones | null | undefined) {
 function clearFilterParams(next: URLSearchParams, facetKeys: string[]) {
     next.delete('precioMin');
     next.delete('precioMax');
+    next.delete('enPromocion');
     next.delete('sort');
     facetKeys.forEach((k) => next.delete(k));
     ['marca', 'ram', 'almacenamiento'].forEach((k) => next.delete(k));
@@ -144,13 +145,15 @@ export function parseFiltrosFromParams(
         precioFromUrl = true;
     }
 
-    if (!hasSpecFacets && !precioFromUrl) return null;
+    const enPromocion = searchParams.get('enPromocion') === 'true';
 
-    if (!hasSpecFacets && precioFromUrl && precioMin === defMin && precioMax === defMax) {
+    if (!hasSpecFacets && !precioFromUrl && !enPromocion) return null;
+
+    if (!hasSpecFacets && !enPromocion && precioFromUrl && precioMin === defMin && precioMax === defMax) {
         return null;
     }
 
-    return { specs, precioMin, precioMax };
+    return { specs, precioMin, precioMax, enPromocion };
 }
 
 export function isFiltrosDefault(
@@ -158,6 +161,7 @@ export function isFiltrosDefault(
     opciones: CatalogFilterOpciones
 ): boolean {
     if (!filtros) return true;
+    if (filtros.enPromocion) return false;
     const { precioMin, precioMax, facetKeys } = safeOpciones(opciones);
 
     for (const key of facetKeys) {
@@ -221,6 +225,9 @@ export function buildCatalogSearchParams(
     }
     if (filtros.precioMax !== op.precioMax) {
         next.set('precioMax', String(filtros.precioMax));
+    }
+    if (filtros.enPromocion) {
+        next.set('enPromocion', 'true');
     }
 
     return next;

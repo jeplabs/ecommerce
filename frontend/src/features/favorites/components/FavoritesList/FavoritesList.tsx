@@ -3,11 +3,10 @@ import { useProducts } from '@/features/catalog';
 import { useFavorites } from '@/features/favorites';
 import { useToast } from '@/stores';
 import { Button } from '@/components/ui/Button';
-import { Pagination } from '@/components/ui';
+import { Pagination, PriceDisplay } from '@/components/ui';
 import { ProductImage } from '@/components/ui/ProductImage';
 import { getMainProductImageUrl } from '@/features/catalog';
 import styles from './FavoritesList.module.css';
-import { formatCurrency } from '@/utils/format';
 
 export function FavoritesList() {
     const navigate = useNavigate();
@@ -72,9 +71,15 @@ export function FavoritesList() {
                                         <Link to={`/producto/${item.slug}`} className={styles.itemLink}>
                                             <h3 className={styles.name}>{item.nombre}</h3>
                                         </Link>
-                                        <p className={styles.price}>
-                                            {formatCurrency(item.precioVenta)}
-                                        </p>
+                                        <PriceDisplay
+                                            precioNormal={item.precioVenta}
+                                            tienePromocion={item.tienePromocion}
+                                            precioConDescuento={item.precioConDescuento}
+                                            porcentajeDescuento={item.porcentajeDescuento}
+                                            montoDescuento={item.montoDescuento}
+                                            size="sm"
+                                            className={styles.price}
+                                        />
                                     </div>
 
                                     <div className={styles.actions}>

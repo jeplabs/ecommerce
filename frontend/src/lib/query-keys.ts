@@ -72,4 +72,11 @@ export const queryKeys = {
         all: ['dashboard'] as const,
         stats: () => [...queryKeys.dashboard.all, 'stats'] as const,
     },
+    promotions: {
+        all: ['promotions'] as const,
+        public: () => [...queryKeys.promotions.all, 'public'] as const,
+        admin: (estado?: string) =>
+            [...queryKeys.promotions.all, 'admin', estado ?? 'ALL'] as const,
+        adminDetail: (id: number) => [...queryKeys.promotions.all, 'admin', id] as const,
+    },
 };

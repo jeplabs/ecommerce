@@ -5,6 +5,10 @@ export type FavoriteProduct = {
     slug: string;
     nombre: string;
     precioVenta: number;
+    tienePromocion?: boolean;
+    porcentajeDescuento?: number | null;
+    precioConDescuento?: number | null;
+    montoDescuento?: number | null;
     moneda?: string | null;
     imagenUrl?: string | null;
     guardadoAt?: string | null;

@@ -134,4 +134,37 @@ describe('ProductCard (BPR)', () => {
         expect(screen.queryByRole('button', { name: /agregar/i })).not.toBeInTheDocument();
         expect(screen.queryByRole('button', { name: /favoritos/i })).not.toBeInTheDocument();
     });
+
+    it('muestra badge de descuento, precio promocional, precio anterior tachado y ahorro cuando tienePromocion es true', () => {
+        const queryClient = createAppQueryClient();
+        const promoProduct = {
+            ...mockProduct,
+            precioVenta: 1000,
+            tienePromocion: true,
+            porcentajeDescuento: 15,
+            precioConDescuento: 850,
+            montoDescuento: 150,
+            promocionNombre: 'Black Friday',
+        };
+
+        render(
+            <QueryClientProvider client={queryClient}>
+                <MemoryRouter>
+                    <ProductCard
+                        product={promoProduct}
+                        imageSrc="/img.png"
+                        title={promoProduct.nombre}
+                        price={promoProduct.precioVenta}
+                        stock={promoProduct.stock}
+                        showFavorite={true}
+                    />
+                </MemoryRouter>
+            </QueryClientProvider>
+        );
+
+        expect(screen.getByText('-15%')).toBeInTheDocument();
+        expect(screen.getByText(/850/)).toBeInTheDocument();
+        expect(screen.getByText(/1[.,]000/)).toBeInTheDocument();
+        expect(screen.getByText(/Ahorras/i)).toBeInTheDocument();
+    });
 });

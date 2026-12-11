@@ -43,6 +43,7 @@ export function ProductFilters({ productos, filtros, onFilterChange }: ProductFi
         draftFiltros,
         toggleSpec,
         setPrice,
+        toggleEnPromocion,
         clearFiltros,
         applyDraft,
     } = useProductFilterForm({ filtros: filtrosMerged, opciones, onFilterChange });
@@ -53,6 +54,7 @@ export function ProductFilters({ productos, filtros, onFilterChange }: ProductFi
         onSpecToggle: (key: string, value: string) => toggleSpec(key, value, { draft: false }),
         onPriceChange: (name: 'precioMin' | 'precioMax', value: string) =>
             setPrice(name, value, { draft: false }),
+        onTogglePromocion: () => toggleEnPromocion({ draft: false }),
         onClear: () => clearFiltros({ draft: false }),
     };
 
@@ -60,6 +62,7 @@ export function ProductFilters({ productos, filtros, onFilterChange }: ProductFi
         onSpecToggle: (key: string, value: string) => toggleSpec(key, value, { draft: true }),
         onPriceChange: (name: 'precioMin' | 'precioMax', value: string) =>
             setPrice(name, value, { draft: true }),
+        onTogglePromocion: () => toggleEnPromocion({ draft: true }),
         onClear: () => clearFiltros({ draft: true }),
     };
 

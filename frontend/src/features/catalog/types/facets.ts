@@ -69,6 +69,7 @@ export type CatalogFiltros = {
     specs: Record<string, string[]>;
     precioMin: number;
     precioMax: number;
+    enPromocion?: boolean;
 };
 
 /** Producto en catálogo; `marca` legacy en algunos listados. */

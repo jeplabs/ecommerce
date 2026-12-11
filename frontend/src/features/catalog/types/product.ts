@@ -36,6 +36,13 @@ export const productApiSchema = z.object({
     stock: z.number().int(),
     estado: productStatusSchema,
     precioVenta: moneySchema,
+    tienePromocion: z.boolean().optional(),
+    porcentajeDescuento: moneySchema.nullable().optional(),
+    precioConDescuento: moneySchema.nullable().optional(),
+    montoDescuento: moneySchema.nullable().optional(),
+    promocionNombre: z.string().nullable().optional(),
+    promocionFechaInicio: localDateTimeSchema.nullable().optional(),
+    promocionFechaFin: localDateTimeSchema.nullable().optional(),
     moneda: z.string(),
     imagenes: z.array(productImageApiSchema).default([]),
     categorias: z.array(categoryApiSchema).default([]),
@@ -58,6 +65,11 @@ export const productAdminApiSchema = z.object({
     precioVenta: moneySchema,
     precioCosto: moneySchema,
     margenPorcentaje: moneySchema,
+    tienePromocion: z.boolean().optional(),
+    porcentajeDescuento: moneySchema.nullable().optional(),
+    precioConDescuento: moneySchema.nullable().optional(),
+    montoDescuento: moneySchema.nullable().optional(),
+    promocionNombre: z.string().nullable().optional(),
     moneda: z.string(),
     imagenes: z.array(productImageApiSchema).default([]),
     categorias: z.array(categoryApiSchema).default([]),
@@ -156,6 +168,13 @@ export type ProductCardView = {
     nombre: string;
     slug: string;
     precioVenta: number;
+    tienePromocion?: boolean;
+    porcentajeDescuento?: number | null;
+    precioConDescuento?: number | null;
+    montoDescuento?: number | null;
+    promocionNombre?: string | null;
+    promocionFechaInicio?: string | null;
+    promocionFechaFin?: string | null;
     moneda: string;
     imagenUrl: string | null;
     estado: ProductStatus;

@@ -13,6 +13,7 @@ import { resetDynamicProfile } from './msw/fixtures/profile-registry';
 import { resetDynamicProducts } from './msw/fixtures/products-registry';
 import { resetDynamicFavorites } from './msw/fixtures/favorites-registry';
 import { resetDynamicUsers } from './msw/fixtures/users-registry';
+import { resetDynamicPromotions } from './msw/fixtures/promotions-registry';
 import { resetMockOrderIds } from './msw/fixtures/orders';
 import { server } from './msw/server';
 import { clearAuthTokens } from '@/lib/auth-token-store';
@@ -37,6 +38,7 @@ beforeAll(() => {
     resetDynamicProducts();
     resetDynamicFavorites();
     resetDynamicUsers();
+    resetDynamicPromotions();
 });
 
 afterEach(() => {
@@ -50,6 +52,7 @@ afterEach(() => {
     resetDynamicProducts();
     resetDynamicFavorites();
     resetDynamicUsers();
+    resetDynamicPromotions();
     resetMockOrderIds();
     clearAuthTokens();
     resetQueryClientCache();

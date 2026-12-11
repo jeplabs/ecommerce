@@ -14,6 +14,10 @@ export function mapCartItemApiToLineView(
         cantidad: item.cantidad,
         precioUnitario: item.precioUnitario,
         subtotal: item.subtotal,
+        tienePromocion: item.tienePromocion ?? false,
+        precioOriginal: item.precioOriginal ?? null,
+        porcentajeDescuento: item.porcentajeDescuento ?? null,
+        montoDescuentoUnitario: item.montoDescuentoUnitario ?? null,
         imageUrl: imageUrl ?? null,
     };
 }
@@ -54,6 +58,10 @@ export function mapCartApiToUiItems(
             quantity: item.cantidad,
             qty: item.cantidad,
             subtotal: item.subtotal,
+            tienePromocion: item.tienePromocion ?? false,
+            precioOriginal: item.precioOriginal ?? null,
+            porcentajeDescuento: item.porcentajeDescuento ?? null,
+            montoDescuentoUnitario: item.montoDescuentoUnitario ?? null,
             imageUrl,
             altText,
         };
