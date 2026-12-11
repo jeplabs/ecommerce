@@ -1,22 +1,27 @@
 import type { ReactNode } from 'react';
-import { render, screen, waitFor } from '@testing-library/react';
+import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
-import { beforeEach, describe, expect, it } from 'vitest';
+import { http, HttpResponse } from 'msw';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { AppProviders, ProfileProvider } from '@/app/providers';
-import { setAccessToken } from '@/lib/auth-token-store';
+import { createAppQueryClient } from '@/lib/react-query';
+import { clearAuthTokens, setAccessToken } from '@/lib/auth-token-store';
+import { server } from '@/test/msw/server';
 import { mockAuthTokenResponse } from '@/test/msw/fixtures/auth';
 import {
     MOCK_ORDER_PENDING_ID,
+    getDynamicOrdersPage,
     resetDynamicOrders,
 } from '@/test/msw/fixtures/orders-registry';
 import OrdersTab from './OrdersTab';
 
 function renderOrdersTab(initialEntry = '/profile/ordenes') {
+    const queryClient = createAppQueryClient();
     function Wrapper({ children }: { children: ReactNode }) {
         return (
             <MemoryRouter initialEntries={[initialEntry]}>
-                <AppProviders>
+                <AppProviders queryClient={queryClient}>
                     <ProfileProvider>
                         <Routes>
                             <Route path="/profile/ordenes" element={children} />
@@ -38,7 +43,11 @@ describe('OrdersTab', () => {
         localStorage.setItem('has_session', '1');
     });
 
-    it('lista pedidos, abre el modal de detalle y cancela una orden pendiente', async () => {
+    afterEach(() => {
+        clearAuthTokens();
+    });
+
+    it('lista pedidos, abre el modal de detalle, cancela una orden pendiente y cierra el modal', async () => {
         const user = userEvent.setup();
         renderOrdersTab();
 
@@ -54,6 +63,47 @@ describe('OrdersTab', () => {
 
         await waitFor(() => {
             expect(screen.getByText('Pedido cancelado')).toBeInTheDocument();
+        });
+
+        await user.click(
+            within(screen.getByRole('dialog')).getByRole('button', { name: 'Cerrar detalle' })
+        );
+        await waitFor(() => {
+            expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+        });
+    });
+
+    it('soporta paginación de pedidos y maneja ruta de detalle inválida', async () => {
+        const user = userEvent.setup();
+
+        server.use(
+            http.get('*/api/ordenes', ({ request }) => {
+                const url = new URL(request.url);
+                const page = Number(url.searchParams.get('page') ?? 0);
+                const base = getDynamicOrdersPage(0, 10);
+                return HttpResponse.json({
+                    ...base,
+                    number: page,
+                    totalPages: 2,
+                    totalElements: 15,
+                });
+            })
+        );
+
+        renderOrdersTab('/profile/ordenes/invalido');
+
+        await waitFor(() => {
+            expect(screen.getByText('Página 1 de 2')).toBeInTheDocument();
+        });
+
+        await user.click(screen.getByRole('button', { name: 'Siguiente' }));
+        await waitFor(() => {
+            expect(screen.getByText('Página 2 de 2')).toBeInTheDocument();
+        });
+
+        await user.click(screen.getByRole('button', { name: 'Anterior' }));
+        await waitFor(() => {
+            expect(screen.getByText('Página 1 de 2')).toBeInTheDocument();
         });
     });
 });

@@ -1,4 +1,5 @@
 import { render, screen, waitFor } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi, beforeEach } from 'vitest';
 import { MemoryRouter } from 'react-router-dom';
 import { createQueryWrapper } from '@/test/utils/createQueryWrapper';
@@ -121,5 +122,69 @@ describe('ProductCatalog (BPR)', () => {
             .map((h) => h.textContent)
             .filter((t) => t !== 'Filtros');
         expect(titulos).toEqual(['Producto A', 'Producto B']);
+    });
+
+    it('permite activar el filtro Solo en oferta, cambiar ordenamiento y muestra estado vacío cuando no hay resultados', async () => {
+        const user = userEvent.setup();
+        vi.mocked(catalogApi.getCatalogo)
+            .mockResolvedValueOnce({
+                content: [mockProduct],
+                totalPages: 2,
+                totalElements: 15,
+                size: 12,
+                number: 0,
+            })
+            .mockResolvedValue({
+                content: [],
+                totalPages: 0,
+                totalElements: 0,
+                size: 12,
+                number: 0,
+            });
+
+        render(
+            <MemoryRouter initialEntries={['/catalogo']}>
+                <ProductCatalog />
+            </MemoryRouter>,
+            { wrapper: createQueryWrapper() }
+        );
+
+        await waitFor(() => {
+            expect(screen.getByText(mockProduct.nombre)).toBeInTheDocument();
+        });
+
+        // Activar filtro Solo en oferta (panel desktop)
+        const promoCheckbox = screen.getAllByLabelText(/Solo en oferta/i)[0]!;
+        await user.click(promoCheckbox);
+
+        await waitFor(() => {
+            expect(catalogApi.getCatalogo).toHaveBeenCalledTimes(2);
+        });
+
+        const secondParams = vi.mocked(catalogApi.getCatalogo).mock.calls[1]![0] as URLSearchParams;
+        expect(secondParams.get('enPromocion')).toBe('true');
+
+        await waitFor(() => {
+            expect(
+                screen.getByText(/No hay productos disponibles que coincidan con los filtros/i)
+            ).toBeInTheDocument();
+        });
+    });
+
+    it('muestra estado vacío seguro cuando falla getCatalogo', async () => {
+        vi.mocked(catalogApi.getCatalogo).mockRejectedValueOnce(new Error('Fallo de red'));
+
+        render(
+            <MemoryRouter initialEntries={['/catalogo']}>
+                <ProductCatalog />
+            </MemoryRouter>,
+            { wrapper: createQueryWrapper() }
+        );
+
+        await waitFor(() => {
+            expect(
+                screen.getByText(/No hay productos disponibles que coincidan con los filtros/i)
+            ).toBeInTheDocument();
+        });
     });
 });

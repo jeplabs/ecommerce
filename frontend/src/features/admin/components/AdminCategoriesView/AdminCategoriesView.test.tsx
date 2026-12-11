@@ -1,9 +1,13 @@
 import type { ReactNode } from 'react';
 import { MemoryRouter } from 'react-router-dom';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import userEvent from '@testing-library/user-event';
+import { http, HttpResponse } from 'msw';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { AppProviders } from '@/app/providers/AppProviders';
-import { setAccessToken } from '@/lib/auth-token-store';
+import { createAppQueryClient } from '@/lib/react-query';
+import { clearAuthTokens, setAccessToken } from '@/lib/auth-token-store';
+import { server } from '@/test/msw/server';
 import { resetDynamicProducts } from '@/test/msw/fixtures/products-registry';
 import type { CategoryApi } from '@/features/catalog';
 import { AdminCategoriesTable } from '../AdminCategoriesTable';
@@ -12,9 +16,10 @@ import AdminCategoriesView from './AdminCategoriesView';
 import { mockAdminAuthTokenResponse } from '@/test/msw/fixtures/auth';
 
 function renderWithProviders(ui: ReactNode) {
+    const queryClient = createAppQueryClient();
     return render(
         <MemoryRouter initialEntries={['/admin/categorias']}>
-            <AppProviders>{ui}</AppProviders>
+            <AppProviders queryClient={queryClient}>{ui}</AppProviders>
         </MemoryRouter>
     );
 }
@@ -29,6 +34,10 @@ describe('AdminCategoriesView', () => {
     beforeEach(() => {
         resetDynamicProducts();
         seedAdminToken();
+    });
+
+    afterEach(() => {
+        clearAuthTokens();
     });
 
     it('renderiza el título, estadísticas y las categorías del mock', async () => {
@@ -192,5 +201,48 @@ describe('AdminCategoriesView', () => {
             name: /Nivel 5 \(Límite 5 niveles\)/i,
         }) as HTMLOptionElement;
         expect(level5Option.disabled).toBe(true);
+    });
+
+    it('crea una subcategoría, filtra por búsqueda y maneja 404 al eliminar una categoría ya borrada', async () => {
+        const user = userEvent.setup();
+        renderWithProviders(<AdminCategoriesView />);
+
+        await waitFor(() => {
+            expect(screen.getByText('Electrónica')).toBeInTheDocument();
+        });
+
+        // Filtrar en el cuadro de búsqueda
+        const searchInput = screen.getByPlaceholderText(/Buscar por nombre o slug/i);
+        await user.type(searchInput, 'Audio');
+        expect(screen.getByText('Audio')).toBeInTheDocument();
+        await user.clear(searchInput);
+
+        // Abrir creación de subcategoría desde "+ Hija"
+        const addChildBtns = screen.getAllByRole('button', { name: /\+ Hija/i });
+        await user.click(addChildBtns[0]!);
+
+        await user.type(screen.getByLabelText(/Nombre de la categoría/i), 'Accesorios Pro');
+        await user.click(screen.getByRole('button', { name: /Crear categoría/i }));
+
+        await waitFor(() => {
+            expect(screen.queryByRole('heading', { name: /Nueva categoría/i })).not.toBeInTheDocument();
+        });
+
+        // Simular 404 al eliminar una categoría ya inexistente -> cierra modal y sincroniza
+        server.use(
+            http.delete('*/api/categorias/:id', () =>
+                HttpResponse.json({ error: 'Categoría no encontrada' }, { status: 404 })
+            )
+        );
+
+        const deleteBtns = screen.getAllByRole('button', { name: /^Eliminar$/i });
+        await user.click(deleteBtns[1]!);
+        await user.click(screen.getByRole('button', { name: /Eliminar definitivamente/i }));
+
+        await waitFor(() => {
+            expect(
+                screen.queryByRole('button', { name: /Eliminar definitivamente/i })
+            ).not.toBeInTheDocument();
+        });
     });
 });

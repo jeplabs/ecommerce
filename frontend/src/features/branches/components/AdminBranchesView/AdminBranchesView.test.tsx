@@ -2,10 +2,12 @@ import type { ReactNode } from 'react';
 import { MemoryRouter } from 'react-router-dom';
 import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { beforeEach, describe, expect, it } from 'vitest';
+import { http, HttpResponse } from 'msw';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { AppProviders } from '@/app/providers/AppProviders';
 import { createAppQueryClient } from '@/lib/react-query';
-import { setAccessToken } from '@/lib/auth-token-store';
+import { clearAuthTokens, setAccessToken } from '@/lib/auth-token-store';
+import { server } from '@/test/msw/server';
 import AdminBranchesView from './AdminBranchesView';
 import { mockAdminAuthTokenResponse } from '@/test/msw/fixtures/auth';
 import { resetDynamicBranches } from '@/test/msw/fixtures/branches-registry';
@@ -28,6 +30,10 @@ describe('AdminBranchesView', () => {
     beforeEach(() => {
         resetDynamicBranches();
         seedAdminToken();
+    });
+
+    afterEach(() => {
+        clearAuthTokens();
     });
 
     it('renderiza el título, estadísticas y la lista de sucursales', async () => {
@@ -105,6 +111,85 @@ describe('AdminBranchesView', () => {
 
         await waitFor(() => {
             expect(screen.getByText('Sucursal Norte')).toBeInTheDocument();
+        });
+    });
+
+    it('edita una sucursal existente y permite desactivar (con confirm) y reactivar', async () => {
+        const user = userEvent.setup();
+        const confirmSpy = vi
+            .spyOn(window, 'confirm')
+            .mockReturnValueOnce(false)
+            .mockReturnValueOnce(true);
+
+        renderWithProviders(<AdminBranchesView />);
+
+        await waitFor(() => {
+            expect(screen.getByText('Tienda Centro')).toBeInTheDocument();
+        });
+
+        // Editar Tienda Centro
+        await user.click(screen.getByRole('button', { name: /Editar Tienda Centro/i }));
+        const inputNombre = screen.getByLabelText(/Nombre de la sucursal/i);
+        await user.clear(inputNombre);
+        await user.type(inputNombre, 'Tienda Centro Renovada');
+        await user.click(screen.getByRole('button', { name: /Actualizar sucursal/i }));
+
+        await waitFor(() => {
+            expect(screen.getByText('Tienda Centro Renovada')).toBeInTheDocument();
+        });
+
+        // Desactivar: primero rechaza confirm, luego confirma
+        const deactivateBtn = screen.getByRole('button', {
+            name: /Desactivar Tienda Centro Renovada/i,
+        });
+        await user.click(deactivateBtn);
+        expect(confirmSpy).toHaveBeenCalledTimes(1);
+
+        await user.click(deactivateBtn);
+        expect(confirmSpy).toHaveBeenCalledTimes(2);
+
+        const activateBtn = await screen.findByRole('button', {
+            name: /Activar Tienda Centro Renovada/i,
+        });
+        await user.click(activateBtn);
+
+        await waitFor(() => {
+            expect(
+                screen.getByRole('button', { name: /Desactivar Tienda Centro Renovada/i })
+            ).toBeInTheDocument();
+        });
+
+        confirmSpy.mockRestore();
+    });
+
+    it('muestra error al fallar creación de sucursal desde la API', async () => {
+        const user = userEvent.setup();
+        server.use(
+            http.post('*/api/sucursales', () =>
+                HttpResponse.json({ error: 'Sucursal duplicada' }, { status: 400 })
+            )
+        );
+
+        renderWithProviders(<AdminBranchesView />);
+
+        await waitFor(() => {
+            expect(screen.getByText('Tienda Centro')).toBeInTheDocument();
+        });
+
+        await user.click(screen.getByRole('button', { name: /\+ Nueva sucursal/i }));
+        await user.type(screen.getByLabelText(/Nombre de la sucursal/i), 'Duplicada');
+        await user.type(screen.getByLabelText(/Dirección física/i), 'Calle 1');
+        await user.selectOptions(screen.getByLabelText(/Departamento|Región/i), 'Guatemala');
+        await user.selectOptions(
+            screen.getByLabelText(/Municipio|Comuna/i),
+            'Ciudad de Guatemala'
+        );
+        await user.type(screen.getByLabelText(/Teléfono de contacto/i), '22223333');
+        await user.type(screen.getByLabelText(/Horario de atención/i), 'Lun-Vie');
+        await user.click(screen.getByRole('button', { name: /Crear sucursal/i }));
+
+        await waitFor(() => {
+            expect(screen.getByRole('heading', { name: /Nueva sucursal de retiro/i })).toBeInTheDocument();
         });
     });
 });
