@@ -81,6 +81,56 @@ describe('Accesibilidad — CategoriasNav (Paso 1: Layout Público)', () => {
         expect(results).toHaveNoViolations();
     });
 
+    it('el componente cumple con las normas de accesibilidad con árbol de 5 niveles (mega-menú de 2 paneles)', async () => {
+        const fiveLevelTree: CategoryApi[] = [
+            {
+                id: 10,
+                nombre: 'Tecnología',
+                slug: 'tecnologia',
+                parentId: null,
+                subcategorias: [
+                    {
+                        id: 20,
+                        nombre: 'Computación',
+                        slug: 'computacion',
+                        parentId: 10,
+                        subcategorias: [
+                            {
+                                id: 30,
+                                nombre: 'Notebooks',
+                                slug: 'notebooks',
+                                parentId: 20,
+                                subcategorias: [
+                                    {
+                                        id: 40,
+                                        nombre: 'Gamer',
+                                        slug: 'gamer',
+                                        parentId: 30,
+                                        subcategorias: [
+                                            {
+                                                id: 50,
+                                                nombre: 'RTX Serie 50',
+                                                slug: 'rtx-serie-50',
+                                                parentId: 40,
+                                                subcategorias: [],
+                                            },
+                                        ],
+                                    },
+                                ],
+                            },
+                        ],
+                    },
+                ],
+            },
+        ];
+
+        const { container } = renderWithCategorias(fiveLevelTree);
+
+        const results = await axe(container);
+
+        expect(results).toHaveNoViolations();
+    });
+
     it('el estado de carga (skeleton / loading) no introduce violaciones de accesibilidad', async () => {
         const { container } = renderWithCategorias([], true);
 
