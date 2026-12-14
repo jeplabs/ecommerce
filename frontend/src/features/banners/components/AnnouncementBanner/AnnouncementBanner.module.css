@@ -1,0 +1,79 @@
+.strip {
+    position: relative;
+    width: 100%;
+    background-color: #0b1120;
+    border-bottom: 1px solid rgba(148, 163, 184, 0.2);
+    overflow: hidden;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+}
+
+.link,
+.mediaWrap {
+    display: block;
+    width: 100%;
+    line-height: 0;
+    text-decoration: none;
+}
+
+.link:focus-visible {
+    outline: 2px solid #60a5fa;
+    outline-offset: -2px;
+}
+
+.picture {
+    display: block;
+    width: 100%;
+}
+
+.image {
+    display: block;
+    width: 100%;
+    height: auto;
+    max-height: 90px;
+    object-fit: cover;
+    object-position: center;
+}
+
+@media (max-width: 768px) {
+    .image {
+        max-height: 72px;
+    }
+}
+
+.closeBtn {
+    position: absolute;
+    top: 50%;
+    right: 0.75rem;
+    transform: translateY(-50%);
+    width: 28px;
+    height: 28px;
+    border-radius: 999px;
+    border: 1px solid rgba(255, 255, 255, 0.28);
+    background: rgba(15, 23, 42, 0.78);
+    color: #f8fafc;
+    font-size: 1.1rem;
+    line-height: 1;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+    z-index: 2;
+    transition: background-color 0.15s ease;
+}
+
+.closeBtn:hover {
+    background: rgba(15, 23, 42, 0.95);
+}
+
+.closeBtn:focus-visible {
+    outline: 2px solid #60a5fa;
+    outline-offset: 2px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .closeBtn {
+        transition: none;
+    }
+}

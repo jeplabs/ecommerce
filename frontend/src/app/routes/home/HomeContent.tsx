@@ -2,7 +2,7 @@ import { useMemo } from 'react';
 import Carousel, { type CarouselSlide } from '@/components/ui/Carousel/Carousel';
 import { ProductSlider } from '@/components/ui/ProductSlider/ProductSlider';
 import { useProducts, useHomeCatalogSections } from '@/features/catalog';
-import { usePublicBanners } from '@/features/banners';
+import { usePublicBanners, PromoBannersGrid } from '@/features/banners';
 import { HOME_HERO_SLIDES } from './home-slides';
 
 export type HomeContentProps = {
@@ -38,6 +38,7 @@ export default function HomeContent({ onAddToCart }: HomeContentProps) {
                 products={productosOfertas}
                 onAddToCart={onAddToCart}
             />
+            <PromoBannersGrid />
             <ProductSlider
                 title="Productos destacados"
                 products={productosDestacados}

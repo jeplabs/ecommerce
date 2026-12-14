@@ -206,7 +206,7 @@ export function AppRouter() {
                         }
                     />
                     <Route
-                        path="/admin/banners"
+                        path="/admin/banners/*"
                         element={
                             <PrivateRoute requiredRol="ROLE_ADMIN">
                                 <AdminBannersPage />

@@ -12,10 +12,10 @@ import { resetDynamicBanners } from '@/test/msw/fixtures/banners-registry';
 import { clearAuthTokens, setAccessToken } from '@/lib/auth-token-store';
 import { mockAdminAuthTokenResponse } from '@/test/msw/fixtures/auth';
 
-function renderWithProviders(ui: ReactNode) {
+function renderWithProviders(ui: ReactNode, initialEntry = '/admin/banners') {
     const queryClient = createAppQueryClient();
     return render(
-        <MemoryRouter initialEntries={['/admin/banners']}>
+        <MemoryRouter initialEntries={[initialEntry]}>
             <AppProviders queryClient={queryClient}>{ui}</AppProviders>
         </MemoryRouter>
     );
@@ -141,5 +141,54 @@ describe('AdminBannersView', () => {
         await waitFor(() => {
             expect(screen.getByRole('alert')).toBeInTheDocument();
         });
+    });
+
+    it('permite cambiar a la pestaña Cintillos de Anuncio y crear un cintillo en esa sección', async () => {
+        const user = userEvent.setup();
+        renderWithProviders(<AdminBannersView />);
+
+        await waitFor(() => {
+            expect(screen.getByText('Tecnología de Vanguardia')).toBeInTheDocument();
+        });
+
+        await user.click(screen.getByRole('tab', { name: 'Cintillos de Anuncio' }));
+        expect(
+            screen.getByRole('tab', { name: 'Cintillos de Anuncio' })
+        ).toHaveAttribute('aria-selected', 'true');
+
+        await user.click(screen.getByRole('button', { name: /\+ nuevo banner/i }));
+
+        const dialog = screen.getByRole('dialog');
+        expect(
+            within(dialog).getByRole('heading', { name: /nuevo cintillo de anuncio/i })
+        ).toBeInTheDocument();
+
+        await user.type(
+            within(dialog).getByLabelText(/título descriptivo del banner/i),
+            'Despacho gratis hoy'
+        );
+        await user.type(
+            within(dialog).getByLabelText(/imagen para escritorio/i),
+            'https://cdn.example.com/cintillo.webp'
+        );
+        await user.click(within(dialog).getByRole('button', { name: 'Crear banner' }));
+
+        await waitFor(() => {
+            expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+        });
+        expect(await screen.findByText('Despacho gratis hoy')).toBeInTheDocument();
+    });
+
+    it('inicializa la pestaña activa desde la sub-ruta /admin/banners/grilla', async () => {
+        renderWithProviders(<AdminBannersView />, '/admin/banners/grilla');
+
+        expect(screen.getByRole('tab', { name: 'Grilla Promocional' })).toHaveAttribute(
+            'aria-selected',
+            'true'
+        );
+        expect(screen.getByRole('tab', { name: 'Carrusel Principal' })).toHaveAttribute(
+            'aria-selected',
+            'false'
+        );
     });
 });

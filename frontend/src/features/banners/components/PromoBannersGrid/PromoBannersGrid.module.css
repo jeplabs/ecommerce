@@ -1,0 +1,69 @@
+.section {
+    max-width: 1200px;
+    margin: 2rem auto;
+    padding: 0 1.25rem;
+    box-sizing: border-box;
+}
+
+.grid {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(280px, 100%), 1fr));
+    gap: 1.25rem;
+}
+
+.item {
+    min-width: 0;
+}
+
+.cardLink,
+.cardStatic {
+    display: block;
+    border-radius: 14px;
+    overflow: hidden;
+    border: 1px solid var(--border);
+    background: var(--surface);
+    aspect-ratio: 16 / 9;
+    line-height: 0;
+    text-decoration: none;
+}
+
+.cardLink {
+    transition: transform 0.2s ease, box-shadow 0.2s ease, border-color 0.2s ease;
+}
+
+.cardLink:hover {
+    transform: translateY(-2px);
+    box-shadow: 0 12px 24px rgba(0, 0, 0, 0.25);
+    border-color: var(--border2);
+}
+
+.cardLink:focus-visible {
+    outline: 2px solid var(--accent, #3b82f6);
+    outline-offset: 3px;
+}
+
+.picture {
+    display: block;
+    width: 100%;
+    height: 100%;
+}
+
+.image {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    display: block;
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .cardLink {
+        transition: none;
+    }
+
+    .cardLink:hover {
+        transform: none;
+    }
+}

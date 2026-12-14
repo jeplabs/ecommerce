@@ -3,9 +3,11 @@ import { Button } from '@/components/ui/Button';
 import { FormField, FieldError } from '@/components/ui/FormField';
 import { Input } from '@/components/ui/Input';
 import { uploadBannerToCloudinary } from '../../services/bannerCloudinaryService';
+import { BANNER_SECTION_META } from '../../lib/banner-sections';
 import {
     bannerFormSchema,
     type BannerApi,
+    type BannerSection,
     type CreateBannerRequest,
     type UpdateBannerRequest,
 } from '../../types';
@@ -15,6 +17,7 @@ export interface BannerModalFormProps {
     isOpen: boolean;
     onClose: () => void;
     bannerToEdit?: BannerApi | null;
+    defaultSection?: BannerSection;
     onSave: (payload: CreateBannerRequest | UpdateBannerRequest) => Promise<boolean>;
     isSaving?: boolean;
 }
@@ -33,10 +36,13 @@ export function BannerModalForm({
     isOpen,
     onClose,
     bannerToEdit,
+    defaultSection = 'HERO_CAROUSEL',
     onSave,
     isSaving = false,
 }: BannerModalFormProps) {
     const isEditing = Boolean(bannerToEdit);
+    const activeSection: BannerSection = bannerToEdit?.seccion ?? defaultSection;
+    const sectionMeta = BANNER_SECTION_META[activeSection];
 
     const [titulo, setTitulo] = useState('');
     const [desktopUrl, setDesktopUrl] = useState('');
@@ -146,7 +152,7 @@ export function BannerModalForm({
         setGeneralError(null);
 
         const rawValues = {
-            seccion: bannerToEdit?.seccion ?? ('HERO_CAROUSEL' as const),
+            seccion: activeSection,
             titulo,
             desktopUrl,
             mobileUrl: mobileUrl || undefined,
@@ -197,7 +203,7 @@ export function BannerModalForm({
             <div className={styles.modal} onClick={(e) => e.stopPropagation()}>
                 <div className={styles.header}>
                     <h2 id="banner-modal-title">
-                        {isEditing ? 'Editar banner' : 'Nuevo banner para Home'}
+                        {isEditing ? 'Editar banner' : sectionMeta.createTitle}
                     </h2>
                     <button
                         type="button"
@@ -257,9 +263,7 @@ export function BannerModalForm({
                                         {uploadingDesktop ? `${desktopProgress}%` : '📁 Subir'}
                                     </Button>
                                 </div>
-                                <p className={styles.hint}>
-                                    Recomendado: 1920×600 px (panorámico). Formatos: WebP, PNG, JPG hasta 10MB.
-                                </p>
+                                <p className={styles.hint}>{sectionMeta.desktopHint}</p>
                                 {uploadingDesktop && (
                                     <div className={styles.progressWrap}>
                                         <div
@@ -317,9 +321,7 @@ export function BannerModalForm({
                                         {uploadingMobile ? `${mobileProgress}%` : '📁 Subir'}
                                     </Button>
                                 </div>
-                                <p className={styles.hint}>
-                                    Recomendado: 800×800 px (cuadrado). Se mostrará en pantallas ≤ 768px.
-                                </p>
+                                <p className={styles.hint}>{sectionMeta.mobileHint}</p>
                                 {uploadingMobile && (
                                     <div className={styles.progressWrap}>
                                         <div

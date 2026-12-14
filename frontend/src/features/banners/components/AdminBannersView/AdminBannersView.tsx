@@ -1,12 +1,36 @@
-import { useState, useMemo } from 'react';
+import { useState, useMemo, useCallback } from 'react';
+import { useLocation, useNavigate } from 'react-router-dom';
 import { Button } from '@/components/ui/Button';
 import { useAdminBanners } from '../../hooks/useAdminBanners';
+import {
+    BANNER_SECTIONS,
+    BANNER_SECTION_META,
+    adminBannerSectionPath,
+    bannerSectionFromPathname,
+} from '../../lib/banner-sections';
 import { AdminBannersTable } from '../AdminBannersTable';
 import { BannerModalForm } from '../BannerModalForm';
-import type { BannerApi, CreateBannerRequest, UpdateBannerRequest } from '../../types';
+import type {
+    BannerApi,
+    BannerSection,
+    CreateBannerRequest,
+    UpdateBannerRequest,
+} from '../../types';
 import styles from './AdminBannersView.module.css';
 
 export function AdminBannersView() {
+    const location = useLocation();
+    const navigate = useNavigate();
+    const activeSection = bannerSectionFromPathname(location.pathname);
+    const sectionMeta = BANNER_SECTION_META[activeSection];
+
+    const handleSelectSection = useCallback(
+        (section: BannerSection) => {
+            navigate(adminBannerSectionPath(section));
+        },
+        [navigate]
+    );
+
     const {
         banners,
         loading,
@@ -19,7 +43,7 @@ export function AdminBannersView() {
         moveUp,
         moveDown,
         deleteBanner,
-    } = useAdminBanners('HERO_CAROUSEL');
+    } = useAdminBanners(activeSection);
 
     // Modales de formulario y confirmación
     const [isFormOpen, setIsFormOpen] = useState(false);
@@ -77,9 +101,7 @@ export function AdminBannersView() {
             <header className={styles.header}>
                 <div className={styles.titleArea}>
                     <h1 className={styles.headerTitle}>Gestión de Banners del Home</h1>
-                    <p className={styles.lead}>
-                        Administra el carrusel principal, vigencias, enlaces y el orden de visualización de las campañas.
-                    </p>
+                    <p className={styles.lead}>{sectionMeta.description}</p>
                 </div>
                 <Button
                     type="button"
@@ -89,6 +111,33 @@ export function AdminBannersView() {
                     + Nuevo Banner
                 </Button>
             </header>
+
+            {/* Pestañas por sección de banner */}
+            <div
+                className={styles.sectionTabs}
+                role="tablist"
+                aria-label="Secciones de banners"
+            >
+                {BANNER_SECTIONS.map((sec) => {
+                    const isSelected = activeSection === sec.id;
+                    return (
+                        <button
+                            key={sec.id}
+                            type="button"
+                            role="tab"
+                            aria-selected={isSelected}
+                            className={
+                                isSelected
+                                    ? `${styles.sectionTab} ${styles.sectionTabActive}`
+                                    : styles.sectionTab
+                            }
+                            onClick={() => handleSelectSection(sec.id)}
+                        >
+                            {sec.label}
+                        </button>
+                    );
+                })}
+            </div>
 
             {/* Métricas rápidas */}
             <div className={styles.statsBar}>
@@ -133,6 +182,7 @@ export function AdminBannersView() {
                 isOpen={isFormOpen}
                 onClose={() => setIsFormOpen(false)}
                 bannerToEdit={bannerToEdit}
+                defaultSection={activeSection}
                 onSave={handleSave}
                 isSaving={saving}
             />
