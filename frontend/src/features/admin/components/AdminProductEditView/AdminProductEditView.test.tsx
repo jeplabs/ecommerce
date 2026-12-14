@@ -174,4 +174,36 @@ describe('AdminProductEditView', () => {
         expect(patchedBody).not.toHaveProperty('categoriaIds');
         expect(statusBody).toEqual({ estado: 'DISPONIBLE' });
     });
+
+    it('muestra la sección de promociones y permite crear un descuento puntual precargado para el producto', async () => {
+        const onNavigate = vi.fn();
+
+        renderWithProviders(<AdminProductEditView productId="1" onNavigate={onNavigate} />);
+
+        await waitFor(() => {
+            expect(screen.getByText('Promociones de este producto')).toBeInTheDocument();
+        });
+
+        fireEvent.click(screen.getByRole('button', { name: '+ Crear descuento' }));
+
+        expect(screen.getByRole('heading', { name: 'Nueva promoción' })).toBeInTheDocument();
+        expect(
+            (screen.getByLabelText(/Nombre de la campaña/i) as HTMLInputElement).value
+        ).toBe(`Oferta - ${mockProduct.nombre}`);
+        expect(
+            screen.getByRole('button', { name: `Quitar ${mockProduct.nombre}` })
+        ).toBeInTheDocument();
+
+        fireEvent.change(screen.getByLabelText(/Fecha y hora de inicio/i), {
+            target: { value: '2026-07-01T00:00' },
+        });
+        fireEvent.change(screen.getByLabelText(/Fecha y hora de fin/i), {
+            target: { value: '2026-07-15T23:59' },
+        });
+        fireEvent.click(screen.getByRole('button', { name: 'Crear promoción' }));
+
+        await waitFor(() => {
+            expect(screen.queryByRole('heading', { name: 'Nueva promoción' })).not.toBeInTheDocument();
+        });
+    });
 });

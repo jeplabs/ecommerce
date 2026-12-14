@@ -1,7 +1,16 @@
 import { useEffect, useState } from 'react';
 import type { NavigateFunction } from 'react-router-dom';
+import { useQueryClient } from '@tanstack/react-query';
 import { useCategorias, useAdminProductsMutations } from '@/features/catalog';
+import {
+    PromotionModalForm,
+    promotionApi,
+    type CreatePromotionRequest,
+    type UpdatePromotionRequest,
+} from '@/features/promotions';
+import { queryKeys } from '@/lib';
 import { useToast } from '@/stores';
+import { formatCurrency } from '@/utils/format';
 import {
     productsAdminApi,
     type ProductAdminApi,
@@ -82,15 +91,19 @@ function normalizeStatusToBackend(estado: string): ProductStatus {
 }
 
 export default function AdminProductEditView({ productId, onNavigate }: AdminProductEditViewProps) {
+    const queryClient = useQueryClient();
     const { arbolCategorias } = useCategorias();
     const { reloadProducts } = useAdminProductsMutations();
     const { showSuccess, showError } = useToast();
 
+    const [loadedProduct, setLoadedProduct] = useState<ProductAdminApi | null>(null);
     const [productData, setProductData] = useState<ProductFormInitialData | null>(null);
     const [storedImages, setStoredImages] = useState<AdminImageApiSource[]>([]);
     const [preserveMissingMetadata, setPreserveMissingMetadata] = useState(false);
     const [loadingProduct, setLoadingProduct] = useState(true);
     const [isSaving, setIsSaving] = useState(false);
+    const [isPromoModalOpen, setIsPromoModalOpen] = useState(false);
+    const [isSavingPromo, setIsSavingPromo] = useState(false);
     const [error, setError] = useState<string | null>(null);
 
     const numericProductId = toNumericProductId(productId);
@@ -127,6 +140,7 @@ export default function AdminProductEditView({ productId, onNavigate }: AdminPro
 
                 setPreserveMissingMetadata(missingMetadata);
                 setStoredImages(images);
+                setLoadedProduct(adminProduct);
                 setProductData(formData);
             } catch (err) {
                 if (cancelled) return;
@@ -274,6 +288,31 @@ export default function AdminProductEditView({ productId, onNavigate }: AdminPro
         onNavigate('/admin/products');
     };
 
+    const handleCreateProductPromotion = async (
+        payload: CreatePromotionRequest | UpdatePromotionRequest
+    ): Promise<boolean> => {
+        setIsSavingPromo(true);
+        try {
+            await promotionApi.crearAdmin(payload as CreatePromotionRequest);
+            await Promise.all([
+                queryClient.invalidateQueries({ queryKey: queryKeys.promotions.all }),
+                queryClient.invalidateQueries({ queryKey: queryKeys.products.all }),
+            ]);
+            const refreshed = await productsAdminApi.getByIdAdmin(numericProductId).catch(() => null);
+            if (refreshed) {
+                setLoadedProduct(refreshed);
+            }
+            showSuccess('Promoción creada para este producto');
+            return true;
+        } catch (err) {
+            const message = err instanceof Error ? err.message : 'No se pudo crear la promoción';
+            showError(message);
+            return false;
+        } finally {
+            setIsSavingPromo(false);
+        }
+    };
+
     if (error) {
         return (
             <AdminProductModal
@@ -304,26 +343,89 @@ export default function AdminProductEditView({ productId, onNavigate }: AdminPro
     }
 
     return (
-        <AdminProductModal
-            isOpen={true}
-            title="Editar Producto"
-            onClose={handleCancel}
-        >
-            {preserveMissingMetadata && (
-                <p className={styles.notice} role="status">
-                    Este producto no es público actualmente. Los campos de descripción,
-                    especificaciones y categorías no son devueltos por el endpoint admin actual;
-                    si los dejas sin cambios se conservarán los actuales en el servidor.
-                </p>
+        <>
+            <AdminProductModal
+                isOpen={true}
+                title="Editar Producto"
+                onClose={handleCancel}
+            >
+                {preserveMissingMetadata && (
+                    <p className={styles.notice} role="status">
+                        Este producto no es público actualmente. Los campos de descripción,
+                        especificaciones y categorías no son devueltos por el endpoint admin actual;
+                        si los dejas sin cambios se conservarán los actuales en el servidor.
+                    </p>
+                )}
+
+                {loadedProduct && (
+                    <section className={styles.promoCard} aria-label="Promociones de este producto">
+                        <div className={styles.promoInfo}>
+                            <h2 className={styles.promoTitle}>Promociones de este producto</h2>
+                            {loadedProduct.tienePromocion ? (
+                                <p className={styles.promoStatus}>
+                                    <span className={styles.promoBadge}>
+                                        -{loadedProduct.porcentajeDescuento ?? 0}%
+                                    </span>{' '}
+                                    <strong>{loadedProduct.promocionNombre ?? 'Promoción vigente'}</strong>
+                                    {loadedProduct.precioConDescuento != null && (
+                                        <>
+                                            {' '}
+                                            · Precio promocional:{' '}
+                                            <strong>
+                                                {formatCurrency(loadedProduct.precioConDescuento)}
+                                            </strong>
+                                        </>
+                                    )}
+                                </p>
+                            ) : (
+                                <p className={styles.promoStatus}>
+                                    Sin promociones vigentes actualmente.
+                                </p>
+                            )}
+                        </div>
+                        <div className={styles.promoActions}>
+                            <Button
+                                type="button"
+                                variant="secondary"
+                                onClick={() => setIsPromoModalOpen(true)}
+                            >
+                                + Crear descuento
+                            </Button>
+                            <Button
+                                type="button"
+                                variant="secondary"
+                                onClick={() => onNavigate('/admin/promociones')}
+                            >
+                                Ver promociones
+                            </Button>
+                        </div>
+                    </section>
+                )}
+
+                <ProductForm
+                    initialData={productData}
+                    onSubmit={handleUpdate}
+                    isSubmitting={isSaving}
+                    onCancel={handleCancel}
+                    arbolCategorias={arbolCategorias}
+                    preserveMissingMetadata={preserveMissingMetadata}
+                />
+            </AdminProductModal>
+
+            {loadedProduct && (
+                <PromotionModalForm
+                    isOpen={isPromoModalOpen}
+                    promotionToEdit={null}
+                    initialProduct={{
+                        id: loadedProduct.id,
+                        nombre: loadedProduct.nombre,
+                        sku: loadedProduct.sku,
+                    }}
+                    isSaving={isSavingPromo}
+                    onClose={() => setIsPromoModalOpen(false)}
+                    onSave={handleCreateProductPromotion}
+                />
             )}
-            <ProductForm
-                initialData={productData}
-                onSubmit={handleUpdate}
-                isSubmitting={isSaving}
-                onCancel={handleCancel}
-                arbolCategorias={arbolCategorias}
-                preserveMissingMetadata={preserveMissingMetadata}
-            />
-        </AdminProductModal>
+        </>
     );
 }

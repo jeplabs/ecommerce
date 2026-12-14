@@ -11,7 +11,7 @@
 
 .modal {
     width: 100%;
-    max-width: 780px;
+    max-width: 860px;
     max-height: 90vh;
     overflow-y: auto;
     background: var(--surface);
@@ -55,8 +55,14 @@
 
 .grid {
     display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+    grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: 1rem;
+}
+
+@media (max-width: 600px) {
+    .grid {
+        grid-template-columns: 1fr;
+    }
 }
 
 .checkboxRow {
@@ -67,7 +73,24 @@
     cursor: pointer;
 }
 
-.scopeGrid {
+.conflictHint {
+    margin: 0;
+    padding: 0.6rem 0.85rem;
+    border-radius: 8px;
+    background: rgba(59, 130, 246, 0.1);
+    border: 1px solid rgba(59, 130, 246, 0.25);
+    color: var(--muted);
+    font-size: 0.8rem;
+    line-height: 1.4;
+}
+
+.scopeStack {
+    display: flex;
+    flex-direction: column;
+    gap: 1rem;
+}
+
+.productsDualPane {
     display: grid;
     grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
     gap: 1rem;
@@ -85,7 +108,17 @@
 .scopeHeader {
     display: flex;
     flex-direction: column;
-    gap: 0.5rem;
+    gap: 0.45rem;
+    padding: 0.75rem;
+    border-bottom: 1px solid var(--border);
+}
+
+.scopeHeaderRow {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.5rem 1rem;
     padding: 0.75rem;
     border-bottom: 1px solid var(--border);
 }
@@ -93,6 +126,12 @@
 .scopeTitle {
     font-size: 0.85rem;
     font-weight: 600;
+}
+
+.scopeSubHint {
+    font-size: 0.76rem;
+    color: var(--muted);
+    line-height: 1.35;
 }
 
 .scopeSearch {
@@ -104,6 +143,18 @@
     background: var(--surface);
     color: var(--text);
     font-size: 0.85rem;
+}
+
+.scopeSearchInline {
+    flex: 1 1 220px;
+    max-width: 320px;
+    box-sizing: border-box;
+    padding: 0.38rem 0.65rem;
+    border-radius: 6px;
+    border: 1px solid var(--border2);
+    background: var(--surface);
+    color: var(--text);
+    font-size: 0.84rem;
 }
 
 .scopeList {
@@ -129,6 +180,65 @@
     background: rgba(99, 102, 241, 0.12);
 }
 
+.scopeItemInherited {
+    opacity: 0.72;
+    cursor: default;
+}
+
+.scopeItemInherited:hover {
+    background: transparent;
+}
+
+.categoryLabelRow {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.4rem;
+}
+
+.inheritedBadge {
+    font-size: 0.7rem;
+    padding: 0.1rem 0.4rem;
+    border-radius: 999px;
+    background: rgba(59, 130, 246, 0.14);
+    color: #93c5fd;
+    white-space: nowrap;
+}
+
+.productItemBody {
+    display: flex;
+    flex-direction: column;
+    gap: 0.15rem;
+    min-width: 0;
+}
+
+.pricePreviewRow {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.4rem;
+}
+
+.pricePreview {
+    font-size: 0.76rem;
+    color: var(--muted);
+}
+
+.pricePreview strong {
+    color: #4ade80;
+}
+
+.belowCostBadge {
+    font-size: 0.7rem;
+    font-weight: 600;
+    padding: 0.08rem 0.4rem;
+    border-radius: 999px;
+    background: rgba(245, 158, 11, 0.18);
+    border: 1px solid rgba(245, 158, 11, 0.4);
+    color: #fcd34d;
+    white-space: nowrap;
+}
+
 .scopeItem small {
     color: var(--muted);
 }
@@ -136,6 +246,91 @@
 .emptyScope {
     margin: 0.5rem;
     font-size: 0.82rem;
+    color: var(--muted);
+}
+
+.selectedList {
+    max-height: 240px;
+    overflow-y: auto;
+    padding: 0.5rem;
+    display: flex;
+    flex-direction: column;
+    gap: 0.35rem;
+}
+
+.selectedRow {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.5rem;
+    padding: 0.4rem 0.55rem;
+    border-radius: 6px;
+    background: rgba(99, 102, 241, 0.12);
+    border: 1px solid rgba(99, 102, 241, 0.28);
+}
+
+.selectedRowInfo {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+}
+
+.selectedRowName {
+    font-size: 0.84rem;
+    font-weight: 500;
+    color: var(--text);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.selectedRowSku {
+    font-size: 0.74rem;
+    color: var(--muted);
+}
+
+.chipRemove {
+    background: transparent;
+    border: none;
+    color: var(--muted);
+    cursor: pointer;
+    padding: 0.1rem 0.35rem;
+    line-height: 1;
+    font-size: 1rem;
+    flex-shrink: 0;
+}
+
+.chipRemove:hover {
+    color: var(--text);
+}
+
+.scopePagination {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.5rem;
+    padding: 0.45rem 0.75rem;
+    border-top: 1px solid var(--border);
+    background: var(--surface);
+}
+
+.scopePageBtn {
+    background: transparent;
+    border: 1px solid var(--border2);
+    border-radius: 6px;
+    color: var(--text);
+    font-size: 0.78rem;
+    padding: 0.25rem 0.6rem;
+    cursor: pointer;
+}
+
+.scopePageBtn:disabled {
+    opacity: 0.45;
+    cursor: not-allowed;
+}
+
+.scopePageInfo {
+    font-size: 0.78rem;
     color: var(--muted);
 }
 

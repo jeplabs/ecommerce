@@ -29,7 +29,8 @@
     justify-content: space-between;
     padding: 1.25rem 1.5rem;
     border-bottom: 1px solid var(--border);
-    background: rgba(99, 102, 241, 0.05);
+    background-color: var(--surface);
+    background-image: linear-gradient(rgba(99, 102, 241, 0.05), rgba(99, 102, 241, 0.05));
     position: sticky;
     top: 0;
     z-index: 10;

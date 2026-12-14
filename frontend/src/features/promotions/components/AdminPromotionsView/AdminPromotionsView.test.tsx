@@ -2,11 +2,14 @@ import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router-dom';
 import { axe } from 'vitest-axe';
+import { http, HttpResponse } from 'msw';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { AppProviders } from '@/app/providers/AppProviders';
 import { createAppQueryClient } from '@/lib/react-query';
 import { setAccessToken } from '@/lib/auth-token-store';
+import { server } from '@/test/msw/server';
 import { mockAdminAuthTokenResponse } from '@/test/msw/fixtures/auth';
+import { mockDynamicAdminProductsPage } from '@/test/msw/fixtures/products-registry';
 import { AdminPromotionsView } from './AdminPromotionsView';
 
 function renderPromotionsView() {
@@ -120,5 +123,81 @@ describe('AdminPromotionsView', () => {
         await waitFor(() =>
             expect(screen.queryByText('Cyber Monday')).not.toBeInTheDocument()
         );
+    });
+
+    it('pagina productos del servidor en el modal y gestiona chips de productos seleccionados', async () => {
+        const user = userEvent.setup();
+
+        server.use(
+            http.get('*/api/productos/admin', ({ request }) => {
+                const url = new URL(request.url);
+                const page = Number(url.searchParams.get('page') ?? 0);
+                const nombre = url.searchParams.get('nombre') ?? undefined;
+                const base = mockDynamicAdminProductsPage({ nombre, page: 0, size: 25 });
+                return HttpResponse.json({
+                    ...base,
+                    number: page,
+                    totalPages: 2,
+                    totalElements: 40,
+                });
+            })
+        );
+
+        renderPromotionsView();
+
+        await waitFor(() => expect(screen.getByText('Black Friday 2026')).toBeInTheDocument());
+        await user.click(screen.getByRole('button', { name: /\+ Nueva Promoción/i }));
+
+        await waitFor(() => expect(screen.getByText('Pág. 1 de 2')).toBeInTheDocument());
+
+        const productCheckbox = await screen.findByLabelText(/Producto de prueba/i);
+        await user.click(productCheckbox);
+
+        const removeChipBtn = screen.getByRole('button', { name: 'Quitar Producto de prueba' });
+        expect(removeChipBtn).toBeInTheDocument();
+
+        await user.click(screen.getByRole('button', { name: 'Siguiente' }));
+        await waitFor(() => expect(screen.getByText('Pág. 2 de 2')).toBeInTheDocument());
+
+        // El chip seleccionado sigue visible en la página 2 y permite deseleccionar
+        await user.click(screen.getByRole('button', { name: 'Quitar Producto de prueba' }));
+        expect(
+            screen.queryByRole('button', { name: 'Quitar Producto de prueba' })
+        ).not.toBeInTheDocument();
+    });
+
+    it('muestra herencia visual y poda categorías hijas, filtra categorías y advierte cuando el descuento queda bajo costo', async () => {
+        const user = userEvent.setup();
+        renderPromotionsView();
+
+        await waitFor(() => expect(screen.getByText('Black Friday 2026')).toBeInTheDocument());
+        await user.click(screen.getByRole('button', { name: /\+ Nueva Promoción/i }));
+
+        // Primero marcar hija "Audio", luego padre "Electrónica": la hija debe podarse y quedar deshabilitada por herencia
+        const audioCheckbox = (await screen.findByLabelText(/^Audio/i)) as HTMLInputElement;
+        await user.click(audioCheckbox);
+        expect(audioCheckbox.checked).toBe(true);
+
+        const electronicaCheckbox = screen.getByLabelText(/^Electrónica$/i) as HTMLInputElement;
+        await user.click(electronicaCheckbox);
+
+        expect(screen.getByText('Incluida por Electrónica')).toBeInTheDocument();
+        expect(audioCheckbox.disabled).toBe(true);
+        expect(screen.getByText('Categorías (1)')).toBeInTheDocument();
+
+        // Buscador de categorías
+        const catSearch = screen.getByLabelText('Buscar categorías');
+        await user.type(catSearch, 'Audio');
+        expect(screen.queryByLabelText(/^Electrónica$/i)).not.toBeInTheDocument();
+        await user.clear(catSearch);
+
+        // Descuento alto (80%) dispara alerta de precio bajo costo en productos con precioCosto
+        const percentInput = screen.getByLabelText(/Porcentaje de descuento/i);
+        await user.clear(percentInput);
+        await user.type(percentInput, '80');
+
+        await waitFor(() => {
+            expect(screen.getAllByText('⚠ Bajo costo').length).toBeGreaterThanOrEqual(1);
+        });
     });
 });
