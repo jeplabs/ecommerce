@@ -62,7 +62,7 @@ public class PromocionService {
         validarAlcance(productoIds, categoriaIds);
 
         List<Producto> productos = obtenerProductos(productoIds);
-        List<Categoria> categorias = obtenerCategorias(categoriaIds);
+        List<Categoria> categorias = obtenerCategoriasPodadas(categoriaIds);
 
         Promocion promocion = new Promocion(datos, productos, categorias);
         Promocion guardada = promocionRepositorio.save(promocion);
@@ -78,7 +78,7 @@ public class PromocionService {
         validarAlcance(productoIds, categoriaIds);
 
         List<Producto> productos = obtenerProductos(productoIds);
-        List<Categoria> categorias = obtenerCategorias(categoriaIds);
+        List<Categoria> categorias = obtenerCategoriasPodadas(categoriaIds);
 
         promocion.actualizar(datos, productos, categorias);
         return new DatosRespuestaPromocion(promocion, LocalDateTime.now());
@@ -163,6 +163,50 @@ public class PromocionService {
             throw new IllegalArgumentException("Una o más categorías indicadas no existen");
         }
         return categorias;
+    }
+
+    private List<Categoria> obtenerCategoriasPodadas(List<Long> ids) {
+        List<Categoria> categorias = obtenerCategorias(ids);
+        return podarCategoriasRedundantes(categorias);
+    }
+
+    private List<Categoria> podarCategoriasRedundantes(List<Categoria> categorias) {
+        if (categorias == null || categorias.size() <= 1) {
+            return categorias != null ? categorias : List.of();
+        }
+
+        Set<Long> idsSeleccionados = new HashSet<>();
+        for (Categoria cat : categorias) {
+            if (cat != null && cat.getId() != null) {
+                idsSeleccionados.add(cat.getId());
+            }
+        }
+
+        return categorias.stream()
+                .filter(cat -> !tieneAncestroSeleccionado(cat, idsSeleccionados))
+                .toList();
+    }
+
+    private boolean tieneAncestroSeleccionado(Categoria categoria, Set<Long> idsSeleccionados) {
+        if (categoria == null) {
+            return false;
+        }
+        Set<Long> visitados = new HashSet<>();
+        if (categoria.getId() != null) {
+            visitados.add(categoria.getId());
+        }
+        Categoria cursor = categoria.getParent();
+        while (cursor != null) {
+            Long parentId = cursor.getId();
+            if (parentId == null || !visitados.add(parentId)) {
+                break;
+            }
+            if (idsSeleccionados.contains(parentId)) {
+                return true;
+            }
+            cursor = cursor.getParent();
+        }
+        return false;
     }
 
     private BigDecimal normalizarMonto(BigDecimal monto) {

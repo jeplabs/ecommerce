@@ -60,8 +60,9 @@ class PromocionServiceTest {
     void setUp() {
         ahora = LocalDateTime.of(2026, 12, 10, 12, 0);
 
-        categoriaHija = new Categoria(20L, "Notebooks", "notebooks", null, new ArrayList<>());
-        categoriaPadre = new Categoria(10L, "Computación", "computacion", null, new ArrayList<>(List.of(categoriaHija)));
+        categoriaPadre = new Categoria(10L, "Computación", "computacion", null, new ArrayList<>());
+        categoriaHija = new Categoria(20L, "Notebooks", "notebooks", categoriaPadre, new ArrayList<>());
+        categoriaPadre.getSubcategorias().add(categoriaHija);
 
         productoDirecto = crearProducto(1L, "SKU-001", "Laptop Pro", List.of(categoriaHija));
         productoPorCategoria = crearProducto(2L, "SKU-002", "Laptop Air", List.of(categoriaHija));
@@ -282,6 +283,125 @@ class PromocionServiceTest {
 
             assertThatThrownBy(() -> promocionService.buscarPorId(999L))
                     .isInstanceOf(NoSuchElementException.class);
+        }
+
+        @Test
+        @DisplayName("crear poda subcategoría directa cuando también se envía su categoría padre")
+        void crear_padreEHijaDirecta_podaSubcategoriaRedundante() {
+            DatosCrearPromocion datos = new DatosCrearPromocion(
+                    "Test Poda Backend", "Prueba de redundancia padre + hija",
+                    new BigDecimal("10.00"),
+                    ahora.minusDays(1), ahora.plusDays(10),
+                    false, List.of(), List.of(10L, 20L)
+            );
+            when(categoriaRepositorio.findAllById(List.of(10L, 20L)))
+                    .thenReturn(List.of(categoriaPadre, categoriaHija));
+            when(promocionRepositorio.save(any(Promocion.class))).thenAnswer(inv -> {
+                Promocion p = inv.getArgument(0);
+                ReflectionTestUtils.setField(p, "id", 101L);
+                return p;
+            });
+
+            DatosRespuestaPromocion respuesta = promocionService.crear(datos);
+
+            assertThat(respuesta.categorias())
+                    .extracting(DatosRespuestaPromocion.DatosCategoriaPromocion::id)
+                    .containsExactly(10L);
+        }
+
+        @Test
+        @DisplayName("crear poda descendiente multinivel (nivel 5) cuando un ancestro raíz está seleccionado")
+        void crear_ancestroYDescendienteNivel5_podaDescendienteLejano() {
+            Categoria nivel3 = new Categoria(30L, "Ultrabooks", "ultrabooks", categoriaHija, new ArrayList<>());
+            Categoria nivel4 = new Categoria(40L, "Ultrabooks 14", "ultrabooks-14", nivel3, new ArrayList<>());
+            Categoria nivel5 = new Categoria(50L, "Ultrabooks 14 OLED", "ultrabooks-14-oled", nivel4, new ArrayList<>());
+
+            DatosCrearPromocion datos = new DatosCrearPromocion(
+                    "Promo Multinivel", null,
+                    new BigDecimal("15.00"),
+                    ahora.minusDays(1), ahora.plusDays(5),
+                    true, List.of(), List.of(50L, 10L)
+            );
+            when(categoriaRepositorio.findAllById(List.of(50L, 10L)))
+                    .thenReturn(List.of(nivel5, categoriaPadre));
+            when(promocionRepositorio.save(any(Promocion.class))).thenAnswer(inv -> inv.getArgument(0));
+
+            DatosRespuestaPromocion respuesta = promocionService.crear(datos);
+
+            assertThat(respuesta.categorias())
+                    .extracting(DatosRespuestaPromocion.DatosCategoriaPromocion::id)
+                    .containsExactly(10L);
+        }
+
+        @Test
+        @DisplayName("crear conserva categorías hermanas o independientes sin relación ancestro-descendiente")
+        void crear_categoriasHermanasOIndependientes_conservaAmbas() {
+            Categoria categoriaHermana = new Categoria(21L, "Monitores", "monitores", categoriaPadre, new ArrayList<>());
+            Categoria otraRaiz = new Categoria(90L, "Audio", "audio", null, new ArrayList<>());
+
+            DatosCrearPromocion datos = new DatosCrearPromocion(
+                    "Promo Mixta", null,
+                    new BigDecimal("12.00"),
+                    ahora.minusDays(1), ahora.plusDays(5),
+                    true, List.of(), List.of(20L, 21L, 90L)
+            );
+            when(categoriaRepositorio.findAllById(List.of(20L, 21L, 90L)))
+                    .thenReturn(List.of(categoriaHija, categoriaHermana, otraRaiz));
+            when(promocionRepositorio.save(any(Promocion.class))).thenAnswer(inv -> inv.getArgument(0));
+
+            DatosRespuestaPromocion respuesta = promocionService.crear(datos);
+
+            assertThat(respuesta.categorias())
+                    .extracting(DatosRespuestaPromocion.DatosCategoriaPromocion::id)
+                    .containsExactly(20L, 21L, 90L);
+        }
+
+        @Test
+        @DisplayName("actualizar también poda subcategorías redundantes al agregar su categoría padre")
+        void actualizar_padreEHija_reemplazaSoloConPadre() {
+            Promocion existente = new Promocion(
+                    77L, "Promo Inicial", null,
+                    new BigDecimal("10.00"),
+                    ahora.minusDays(2), ahora.plusDays(2),
+                    true, ahora.minusDays(3), ahora.minusDays(3),
+                    new ArrayList<>(), new ArrayList<>(List.of(categoriaHija))
+            );
+            DatosActualizarPromocion datos = new DatosActualizarPromocion(
+                    "Promo Ampliada", null,
+                    new BigDecimal("10.00"),
+                    ahora.minusDays(2), ahora.plusDays(5),
+                    true, List.of(), List.of(10L, 20L)
+            );
+
+            when(promocionRepositorio.findById(77L)).thenReturn(Optional.of(existente));
+            when(categoriaRepositorio.findAllById(List.of(10L, 20L)))
+                    .thenReturn(List.of(categoriaPadre, categoriaHija));
+
+            DatosRespuestaPromocion respuesta = promocionService.actualizar(77L, datos);
+
+            assertThat(respuesta.categorias())
+                    .extracting(DatosRespuestaPromocion.DatosCategoriaPromocion::id)
+                    .containsExactly(10L);
+            assertThat(existente.getCategorias())
+                    .extracting(Categoria::getId)
+                    .containsExactly(10L);
+        }
+
+        @Test
+        @DisplayName("crear valida existencia de todos los categoriaIds antes de podar")
+        void crear_padreValidoEIdInexistente_lanzaExcepcion() {
+            DatosCrearPromocion datos = new DatosCrearPromocion(
+                    "Promo ID Inválido", null,
+                    new BigDecimal("10.00"),
+                    ahora.minusDays(1), ahora.plusDays(5),
+                    true, List.of(), List.of(10L, 999L)
+            );
+            when(categoriaRepositorio.findAllById(List.of(10L, 999L)))
+                    .thenReturn(List.of(categoriaPadre));
+
+            assertThatThrownBy(() -> promocionService.crear(datos))
+                    .isInstanceOf(IllegalArgumentException.class)
+                    .hasMessageContaining("categorías indicadas no existen");
         }
     }
 }
