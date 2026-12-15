@@ -64,7 +64,7 @@ Separar la **Campaña** (nombre, vigencia, estado, banner) del **Valor del descu
 Si buscas el mejor equilibrio entre **arquitectura profesional defendible ante reclutadores** y **no sobre-ingenierizar**:
 
 - **Prioridad Alta (Quick Wins — corrige bugs de UX y redundancia real):**
-  1. **Herencia visual en el árbol de categorías de `PromotionModalForm`** *(✅ Implementado en frontend, incluyendo poda en cliente antes de enviar)* + **poda de categorías redundantes en `PromocionService`** *(⏳ Pendiente en backend)*.
+  1. **Herencia visual en el árbol de categorías de `PromotionModalForm`** *(✅ Implementado en frontend, incluyendo poda en cliente antes de enviar)* + **poda de categorías redundantes en `PromocionService`** *(✅ Completado en backend — ver `Guia-Frontend-Poda-Jerarquica-Categorias-Promociones.md`)*.
   2. **Nota clara en la UI** explicando la política de resolución de conflictos (*"Si un producto entra en varias promociones vigentes, aplica automáticamente el mayor descuento"*) *(✅ Implementado en frontend)*.
 - **Prioridad Media (v2 del motor de promociones):**
   3. **Exclusiones** (`EXCLUIR` productos específicos de una promo por categoría) y **`porcentaje_override` opcional** por producto/categoría dentro de la misma campaña *(⏳ Pendiente en backend)*.
@@ -132,7 +132,7 @@ Excelente pregunta. La respuesta corta es:
    - En `PromocionService` son ~15 líneas: si el producto está excluido de esa promoción, se salta aunque pertenezca a una categoría incluida.
    - En la UI del modal, la sección **"Excluir productos"** solo aparece si el admin eligió al menos una categoría (así no ensucia la pantalla cuando no hace falta).
 
-2. **Herencia visual + poda en categorías:** *(✅ Implementado en frontend; poda en backend pendiente como defensa en profundidad)*
+2. **Herencia visual + poda en categorías:** *(✅ Implementado en frontend y backend — ver `Guia-Frontend-Poda-Jerarquica-Categorias-Promociones.md`)*
    - Al marcar *"Computación"*, sus subcategorías se muestran incluidas por herencia en la UI y el backend poda duplicados en `promocion_categorias`.
 
 3. **Estrategia 1 como "atajo UX" desde la ficha del producto (sin duplicar tablas):** *(✅ Implementado en frontend en `AdminProductEditView`)*
@@ -198,8 +198,8 @@ Todo lo que era realizable 100% desde el frontend (usando los contratos actuales
 - **`AdminPromotionsView.test.tsx`:** valida paginación server-side del modal, persistencia/remoción en el panel de seleccionados, herencia visual y poda de categorías hijas, buscador de categorías y alerta `⚠ Bajo costo`.
 - **`AdminProductEditView.test.tsx`:** valida la tarjeta de promociones del producto y el flujo completo de creación de descuento puntual precargado desde la ficha de edición.
 
-### 6. Pendientes dependientes del equipo Backend (para v2)
-- **Poda jerárquica en `PromocionService`:** replicar la poda de categorías redundantes en servidor como defensa en profundidad para otros clientes/APIs.
+### 6. Estado de puntos dependientes del equipo Backend (para v2)
+- ~~**Poda jerárquica en `PromocionService`:**~~ ✅ **Completado en backend** (`podarCategoriasRedundantes` en creación y actualización; detalle en [Guia-Frontend-Poda-Jerarquica-Categorias-Promociones.md](./Guia-Frontend-Poda-Jerarquica-Categorias-Promociones.md)).
 - **Exclusiones (`EXCLUIR`):** soporte en BD y `PromocionService` para excluir productos específicos dentro de una promoción aplicada a una categoría completa.
 - **Descuento variable dentro de una campaña (`porcentaje_override`):** columna opcional en `promocion_productos` / `promocion_categorias`.
 - **Vigencias con zona horaria (`TIMESTAMPTZ`):** alinear `fecha_inicio`/`fecha_fin` al perfil de país (`America/Guatemala`, `America/Santiago`) en despliegues cloud UTC.
