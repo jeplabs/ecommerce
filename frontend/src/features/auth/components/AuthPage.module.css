@@ -1,4 +1,328 @@
+/* Hallmark · v2.0.0 · built: the project · redesign: full · scope: app · genre: atmospheric */
+/* Hallmark · pre-emit critique: P4 H5 E5 S4 R5 V4 · weakest: S, auth pages had no surface or hierarchy; added split-screen brand panel with real account capabilities */
+
 .authPage {
-    padding: 2rem;
+    --auth-surface: var(--surface);
+    --auth-panel: var(--surface2);
+    --auth-border: var(--border);
+    --auth-border-strong: var(--border2);
+    --auth-text: var(--text);
+    --auth-muted: var(--text-secondary);
+    --auth-accent: var(--accent);
+    --auth-focus: var(--indigo);
+    --auth-chip-bg: var(--accent-soft);
+
+    width: 100%;
+    min-height: calc(100dvh - 140px);
+    display: grid;
+    place-items: center;
+    padding: 2rem 1.25rem;
+    box-sizing: border-box;
 }
 
+.authSplit {
+    width: 100%;
+    max-width: 960px;
+    display: grid;
+    grid-template-columns: minmax(0, 0.92fr) minmax(0, 1.08fr);
+    border-radius: 20px;
+    overflow: hidden;
+    background: var(--auth-surface);
+    border: 1px solid var(--auth-border-strong);
+}
+
+.brandPanel {
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    gap: 2rem;
+    padding: 2.75rem 2.25rem;
+    background: var(--auth-panel);
+    border-right: 1px solid var(--auth-border);
+    min-width: 0;
+}
+
+.brandTop {
+    display: flex;
+    flex-direction: column;
+    gap: 1.25rem;
+}
+
+.brandMark {
+    font-size: 1.15rem;
+    font-weight: 700;
+    color: var(--auth-text);
+    letter-spacing: -0.02em;
+}
+
+.brandHeading {
+    margin: 0;
+    font-size: clamp(1.5rem, 2.2vw, 1.9rem);
+    font-weight: 700;
+    line-height: 1.2;
+    color: var(--auth-text);
+    text-wrap: balance;
+    overflow-wrap: break-word;
+    min-width: 0;
+}
+
+.brandLead {
+    margin: 0;
+    font-size: 0.94rem;
+    line-height: 1.55;
+    color: var(--auth-muted);
+    max-width: 38ch;
+}
+
+.featureList {
+    list-style: none;
+    margin: 0.5rem 0 0;
+    padding: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 0.9rem;
+}
+
+.featureItem {
+    display: flex;
+    align-items: flex-start;
+    gap: 0.75rem;
+    font-size: 0.88rem;
+    line-height: 1.45;
+    color: var(--auth-text);
+}
+
+.featureIcon {
+    font-size: 1.2rem;
+    color: var(--auth-accent);
+    flex-shrink: 0;
+    margin-top: 0.1rem;
+}
+
+.brandFooter {
+    padding-top: 1.25rem;
+    border-top: 1px solid var(--auth-border);
+}
+
+.catalogLink {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.4rem;
+    font-size: 0.88rem;
+    font-weight: 600;
+    color: var(--auth-accent);
+    text-decoration: none;
+}
+
+.catalogLink:hover {
+    text-decoration: underline;
+}
+
+.catalogLink:focus-visible {
+    outline: 2px solid var(--auth-focus);
+    outline-offset: 3px;
+    border-radius: 4px;
+}
+
+.formPanel {
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    padding: 2.75rem 2.5rem;
+    min-width: 0;
+}
+
+.formHeader {
+    display: flex;
+    flex-direction: column;
+    gap: 0.4rem;
+    margin-bottom: 1.5rem;
+}
+
+.formTitle {
+    margin: 0;
+    font-size: 1.65rem;
+    font-weight: 700;
+    line-height: 1.2;
+    color: var(--auth-text);
+    text-align: left;
+    text-wrap: balance;
+    overflow-wrap: break-word;
+    min-width: 0;
+}
+
+.formSubtitle {
+    margin: 0;
+    font-size: 0.9rem;
+    color: var(--auth-muted);
+    line-height: 1.45;
+}
+
+.formBody {
+    width: 100%;
+}
+
+.formBody > form {
+    max-width: none;
+    margin: 0;
+    padding: 0;
+}
+
+.formFooter {
+    margin-top: 1.5rem;
+    padding-top: 1.25rem;
+    border-top: 1px solid var(--auth-border);
+    font-size: 0.88rem;
+    color: var(--auth-muted);
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.4rem;
+}
+
+.switchLink {
+    color: var(--auth-accent);
+    font-weight: 600;
+    text-decoration: none;
+}
+
+.switchLink:hover {
+    text-decoration: underline;
+}
+
+.switchLink:focus-visible {
+    outline: 2px solid var(--auth-focus);
+    outline-offset: 3px;
+    border-radius: 4px;
+}
+
+/* Form helpers shared by LoginForm and RegisterForm */
+.nameRow {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 0.8rem;
+}
+
+.passwordWrap {
+    position: relative;
+    display: flex;
+    align-items: center;
+}
+
+.passwordInput {
+    padding-right: 2.75rem;
+}
+
+.passwordToggle {
+    position: absolute;
+    right: 0.5rem;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 34px;
+    height: 34px;
+    border: none;
+    border-radius: 8px;
+    background: transparent;
+    color: var(--auth-muted);
+    cursor: pointer;
+    transition: color 0.15s ease, background-color 0.15s ease;
+}
+
+.passwordToggle:hover:not(:disabled) {
+    color: var(--auth-text);
+    background-color: var(--auth-chip-bg);
+}
+
+.passwordToggle:active:not(:disabled) {
+    transform: scale(0.96);
+}
+
+.passwordToggle:disabled {
+    opacity: 0.5;
+    cursor: not-allowed;
+}
+
+.passwordToggle:focus-visible {
+    outline: 2px solid var(--auth-focus);
+    outline-offset: 1px;
+}
+
+.passwordHint {
+    margin: 0.25rem 0 0;
+    font-size: 0.78rem;
+    line-height: 1.4;
+    color: var(--auth-muted);
+}
+
+.forgotRow {
+    display: flex;
+    justify-content: flex-end;
+    margin-top: -0.2rem;
+}
+
+.forgotBtn {
+    background: transparent;
+    border: none;
+    padding: 0.2rem 0;
+    font-family: inherit;
+    font-size: 0.84rem;
+    font-weight: 500;
+    color: var(--auth-accent);
+    cursor: pointer;
+    white-space: nowrap;
+}
+
+.forgotBtn:hover:not(:disabled) {
+    text-decoration: underline;
+}
+
+.forgotBtn:active:not(:disabled) {
+    opacity: 0.8;
+}
+
+.forgotBtn:disabled {
+    opacity: 0.5;
+    cursor: not-allowed;
+}
+
+.forgotBtn:focus-visible {
+    outline: 2px solid var(--auth-focus);
+    outline-offset: 3px;
+    border-radius: 4px;
+}
+
+@media (max-width: 820px) {
+    .authPage {
+        padding: 1.25rem 1rem;
+        min-height: auto;
+    }
+
+    .authSplit {
+        grid-template-columns: minmax(0, 1fr);
+        max-width: 520px;
+    }
+
+    .brandPanel {
+        padding: 1.5rem 1.5rem 1.25rem;
+        gap: 1rem;
+        border-right: none;
+        border-bottom: 1px solid var(--auth-border);
+    }
+
+    .formPanel {
+        padding: 1.75rem 1.5rem;
+    }
+}
+
+@media (max-width: 520px) {
+    .nameRow {
+        grid-template-columns: minmax(0, 1fr);
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .passwordToggle {
+        transition: none;
+    }
+}

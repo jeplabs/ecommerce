@@ -1,15 +1,21 @@
 import { useNavigate } from 'react-router-dom';
 import { RegisterForm } from '@/features/auth';
-import styles from '@/features/auth/components/AuthPage.module.css';
+import { AuthSplitShell } from '@/features/auth/components/AuthSplitShell';
 
 export default function RegisterRoute() {
     const navigate = useNavigate();
 
     return (
-        <div className={styles.authPage}>
-            <h1>Registrarse</h1>
+        <AuthSplitShell
+            title="Registrarse"
+            subtitle="Crea tu cuenta en pocos pasos para comprar y hacer seguimiento de tus envíos."
+            brandHeading="Compra más rápido en cada visita"
+            brandLead="Guarda tus direcciones de entrega, arma packs promocionales y revisa el estado de cada orden."
+            switchPrompt="¿Ya tienes cuenta?"
+            switchLabel="Iniciar sesión"
+            switchTo="/login"
+        >
             <RegisterForm onRegisterSuccess={() => navigate('/login')} />
-        </div>
+        </AuthSplitShell>
     );
 }
-

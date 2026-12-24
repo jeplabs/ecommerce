@@ -5,6 +5,7 @@ import { Button } from '@/components/ui/Button';
 import { Form } from '@/components/ui/Form/Form';
 import { FieldError, FormField } from '@/components/ui/FormField';
 import { Input } from '@/components/ui/Input';
+import authStyles from '../AuthPage.module.css';
 
 type RegisterFormProps = {
     onRegisterSuccess: () => void;
@@ -24,6 +25,8 @@ export default function RegisterForm({ onRegisterSuccess }: RegisterFormProps) {
 
     const [errors, setErrors] = useState<RegisterFormErrors>({});
     const [loading, setLoading] = useState(false);
+    const [showPassword, setShowPassword] = useState(false);
+    const [showConfirmPassword, setShowConfirmPassword] = useState(false);
 
     const { register } = useAuth();
 
@@ -126,33 +129,41 @@ export default function RegisterForm({ onRegisterSuccess }: RegisterFormProps) {
 
     return (
         <Form variant="auth" onSubmit={handleSubmit}>
-            <FormField label="Nombre" htmlFor="nombre" error={errors.nombre}>
-                <Input
-                    type="text"
-                    name="nombre"
-                    id="nombre"
-                    value={formData.nombre}
-                    onChange={handleChange}
-                    invalid={!!errors.nombre}
-                />
-            </FormField>
+            <div className={authStyles.nameRow}>
+                <FormField label="Nombre" htmlFor="nombre" error={errors.nombre}>
+                    <Input
+                        type="text"
+                        name="nombre"
+                        id="nombre"
+                        autoComplete="given-name"
+                        placeholder="Ej. Ana"
+                        value={formData.nombre}
+                        onChange={handleChange}
+                        invalid={!!errors.nombre}
+                    />
+                </FormField>
 
-            <FormField label="Apellido" htmlFor="apellido" error={errors.apellido}>
-                <Input
-                    type="text"
-                    name="apellido"
-                    id="apellido"
-                    value={formData.apellido}
-                    onChange={handleChange}
-                    invalid={!!errors.apellido}
-                />
-            </FormField>
+                <FormField label="Apellido" htmlFor="apellido" error={errors.apellido}>
+                    <Input
+                        type="text"
+                        name="apellido"
+                        id="apellido"
+                        autoComplete="family-name"
+                        placeholder="Ej. Morales"
+                        value={formData.apellido}
+                        onChange={handleChange}
+                        invalid={!!errors.apellido}
+                    />
+                </FormField>
+            </div>
 
             <FormField label="País" htmlFor="pais" error={errors.pais}>
                 <Input
                     type="text"
                     name="pais"
                     id="pais"
+                    autoComplete="country-name"
+                    placeholder="Ej. Guatemala o Chile"
                     value={formData.pais}
                     onChange={handleChange}
                     invalid={!!errors.pais}
@@ -164,6 +175,8 @@ export default function RegisterForm({ onRegisterSuccess }: RegisterFormProps) {
                     type="email"
                     name="email"
                     id="email"
+                    autoComplete="email"
+                    placeholder="tu@correo.com"
                     value={formData.email}
                     onChange={handleChange}
                     invalid={!!errors.email}
@@ -171,14 +184,33 @@ export default function RegisterForm({ onRegisterSuccess }: RegisterFormProps) {
             </FormField>
 
             <FormField label="Contraseña" htmlFor="password" error={errors.password}>
-                <Input
-                    type="password"
-                    id="password"
-                    name="password"
-                    value={formData.password}
-                    onChange={handleChange}
-                    invalid={!!errors.password}
-                />
+                <div className={authStyles.passwordWrap}>
+                    <Input
+                        type={showPassword ? 'text' : 'password'}
+                        id="password"
+                        name="password"
+                        autoComplete="new-password"
+                        placeholder="Mínimo 8 caracteres"
+                        className={authStyles.passwordInput}
+                        value={formData.password}
+                        onChange={handleChange}
+                        invalid={!!errors.password}
+                    />
+                    <button
+                        type="button"
+                        className={authStyles.passwordToggle}
+                        onClick={() => setShowPassword((prev) => !prev)}
+                        aria-label={showPassword ? 'Ocultar contraseña' : 'Mostrar contraseña'}
+                        aria-pressed={showPassword}
+                    >
+                        <span className="material-symbols-outlined" aria-hidden="true">
+                            {showPassword ? 'visibility_off' : 'visibility'}
+                        </span>
+                    </button>
+                </div>
+                <p className={authStyles.passwordHint}>
+                    Usa al menos 8 caracteres, una mayúscula, un número y un símbolo.
+                </p>
             </FormField>
 
             <FormField
@@ -186,20 +218,40 @@ export default function RegisterForm({ onRegisterSuccess }: RegisterFormProps) {
                 htmlFor="confirmarPassword"
                 error={errors.confirmarPassword}
             >
-                <Input
-                    type="password"
-                    id="confirmarPassword"
-                    name="confirmarPassword"
-                    value={formData.confirmarPassword}
-                    onChange={handleChange}
-                    invalid={!!errors.confirmarPassword}
-                />
+                <div className={authStyles.passwordWrap}>
+                    <Input
+                        type={showConfirmPassword ? 'text' : 'password'}
+                        id="confirmarPassword"
+                        name="confirmarPassword"
+                        autoComplete="new-password"
+                        placeholder="Repite tu contraseña"
+                        className={authStyles.passwordInput}
+                        value={formData.confirmarPassword}
+                        onChange={handleChange}
+                        invalid={!!errors.confirmarPassword}
+                    />
+                    <button
+                        type="button"
+                        className={authStyles.passwordToggle}
+                        onClick={() => setShowConfirmPassword((prev) => !prev)}
+                        aria-label={
+                            showConfirmPassword
+                                ? 'Ocultar confirmación de contraseña'
+                                : 'Mostrar confirmación de contraseña'
+                        }
+                        aria-pressed={showConfirmPassword}
+                    >
+                        <span className="material-symbols-outlined" aria-hidden="true">
+                            {showConfirmPassword ? 'visibility_off' : 'visibility'}
+                        </span>
+                    </button>
+                </div>
             </FormField>
 
             {errors.general && <FieldError>{errors.general}</FieldError>}
 
             <Button type="submit" variant="primary" fullWidth disabled={loading}>
-                {loading ? 'Registrando...' : 'Registrarse'}
+                {loading ? 'Registrando…' : 'Registrarse'}
             </Button>
         </Form>
     );

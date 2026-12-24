@@ -1,15 +1,18 @@
+/* Hallmark · v2.0.0 · built: the project · redesign: polish · scope: app · genre: atmospheric */
+/* Hallmark · pre-emit critique: P4 H4 E5 S4 R5 V4 · weakest: E, focus used border and motion lacked reduced-motion fallback; fixed both and lifted literals into tokens */
+
 .menu {
     position: absolute;
     top: 150%;
     left: 50%;
     right: auto;
     width: 320px;
-    margin-left: -170px;
+    margin-left: -168px;
     box-sizing: border-box;
     background-color: var(--bg-element);
     border: 1px solid var(--border-color);
     border-radius: 12px;
-    box-shadow: 0 10px 25px -5px rgba(0, 0, 0, 0.5), 0 0 0 1px rgba(255, 255, 255, 0.05);
+    box-shadow: 0 10px 25px -5px var(--shadow-elevated), 0 0 0 1px var(--ring-subtle);
     padding: 1.5rem;
     z-index: 1001;
     animation: fadeIn 0.2s ease-out;
@@ -66,6 +69,12 @@
     text-decoration: underline;
 }
 
+.registerLink:focus-visible {
+    outline: 2px solid var(--accent-blue);
+    outline-offset: 2px;
+    border-radius: 4px;
+}
+
 .loginForm {
     padding-top: 0;
     max-width: none;
@@ -83,10 +92,10 @@
     color: var(--text-main);
 }
 
-.input:focus {
-    border-color: var(--accent-blue);
+.input:focus-visible {
+    outline: 2px solid var(--accent-blue);
+    outline-offset: 1px;
     background-color: var(--bg-dark);
-    box-shadow: none;
 }
 
 .input::placeholder {
@@ -104,5 +113,15 @@
         margin-left: 0;
         transform: none;
         animation: fadeIn 0.2s ease-out;
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .menu {
+        animation: none;
+    }
+
+    .registerLink {
+        transition: none;
     }
 }

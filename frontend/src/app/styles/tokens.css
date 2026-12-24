@@ -28,6 +28,10 @@
     --subtle: rgba(241, 245, 249, 0.12);
     --accent: #818cf8;
     --error: #ef4444;
+    --text-secondary: #94a3b8;
+    --accent-soft: rgba(99, 102, 241, 0.14);
+    --shadow-elevated: rgba(0, 0, 0, 0.5);
+    --ring-subtle: rgba(255, 255, 255, 0.05);
 }
 
 /* Tema claro (activar cuando se implemente toggle de tema) */
