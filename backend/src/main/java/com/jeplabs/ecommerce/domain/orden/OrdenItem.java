@@ -32,8 +32,20 @@ public class OrdenItem {
 
     private Integer cantidad;
 
+    @Column(name = "precio_original", precision = 10, scale = 2)
+    private BigDecimal precioOriginal;
+
+    @Column(name = "precio_pre_medio_pago", precision = 10, scale = 2)
+    private BigDecimal precioPreMedioPago;
+
+    @Column(name = "descuento_unitario", precision = 10, scale = 2)
+    private BigDecimal descuentoUnitario;
+
+    @Column(name = "etiqueta_promocion", length = 150)
+    private String etiquetaPromocion;
+
     @Column(name = "precio_unitario", precision = 10, scale = 2)
-    private BigDecimal precioUnitario;  // precio con IVA incluido
+    private BigDecimal precioUnitario;  // precio final cobrado con IVA incluido
 
     @Column(name = "precio_base", precision = 10, scale = 2)
     private BigDecimal precioBase;      // precio sin IVA
@@ -42,19 +54,79 @@ public class OrdenItem {
     private BigDecimal ivaUnitario;     // IVA extraído por unidad
 
     @Column(precision = 10, scale = 2)
-    private BigDecimal subtotal;        // precioUnitario × cantidad
+    private BigDecimal subtotal;        // precioUnitario × cantidad (siempre exacto)
 
+    // Constructor retrocompatible
     public OrdenItem(Orden orden, Producto producto,
                      Integer cantidad, BigDecimal precioUnitario,
                      BigDecimal precioBase, BigDecimal ivaUnitario) {
-        this.orden          = orden;
-        this.producto       = producto;
-        this.sku            = producto.getSku();
-        this.nombreProducto = producto.getNombre();
-        this.cantidad       = cantidad;
-        this.precioUnitario = precioUnitario;
-        this.precioBase     = precioBase;
-        this.ivaUnitario    = ivaUnitario;
-        this.subtotal       = precioUnitario.multiply(BigDecimal.valueOf(cantidad));
+        this(
+                orden,
+                producto,
+                cantidad,
+                precioUnitario,
+                precioUnitario,
+                BigDecimal.ZERO,
+                null,
+                precioUnitario,
+                precioBase,
+                ivaUnitario
+        );
+    }
+
+    // Constructor retrocompatible con ID para tests unitarios previos
+    public OrdenItem(
+            Long id,
+            Orden orden,
+            Producto producto,
+            String sku,
+            String nombreProducto,
+            Integer cantidad,
+            BigDecimal precioUnitario,
+            BigDecimal precioBase,
+            BigDecimal ivaUnitario,
+            BigDecimal subtotal) {
+        this(
+                id,
+                orden,
+                producto,
+                sku,
+                nombreProducto,
+                cantidad,
+                precioUnitario,
+                precioUnitario,
+                BigDecimal.ZERO,
+                null,
+                precioUnitario,
+                precioBase,
+                ivaUnitario,
+                subtotal
+        );
+    }
+
+    public OrdenItem(
+            Orden orden,
+            Producto producto,
+            Integer cantidad,
+            BigDecimal precioOriginal,
+            BigDecimal precioPreMedioPago,
+            BigDecimal descuentoUnitario,
+            String etiquetaPromocion,
+            BigDecimal precioUnitario,
+            BigDecimal precioBase,
+            BigDecimal ivaUnitario) {
+        this.orden              = orden;
+        this.producto           = producto;
+        this.sku                = producto.getSku();
+        this.nombreProducto     = producto.getNombre();
+        this.cantidad           = cantidad;
+        this.precioOriginal     = precioOriginal != null ? precioOriginal : precioUnitario;
+        this.precioPreMedioPago = precioPreMedioPago != null ? precioPreMedioPago : precioUnitario;
+        this.descuentoUnitario  = descuentoUnitario != null ? descuentoUnitario : BigDecimal.ZERO;
+        this.etiquetaPromocion  = etiquetaPromocion;
+        this.precioUnitario     = precioUnitario;
+        this.precioBase         = precioBase;
+        this.ivaUnitario        = ivaUnitario;
+        this.subtotal           = precioUnitario.multiply(BigDecimal.valueOf(cantidad));
     }
 }

@@ -1,5 +1,16 @@
 package com.jeplabs.ecommerce.domain.carrito;
 
+import com.jeplabs.ecommerce.domain.cupon.Cupon;
+import com.jeplabs.ecommerce.domain.cupon.CuponService;
+import com.jeplabs.ecommerce.domain.cupon.DatosAplicarCupon;
+import com.jeplabs.ecommerce.domain.envio.EnvioCalculator;
+import com.jeplabs.ecommerce.domain.envio.ServicioEnvio;
+import com.jeplabs.ecommerce.domain.envio.ServicioEnvioRepository;
+import com.jeplabs.ecommerce.domain.orden.FormaPagoEnvio;
+import com.jeplabs.ecommerce.domain.orden.IvaCalculator;
+import com.jeplabs.ecommerce.domain.pack.PackPromocion;
+import com.jeplabs.ecommerce.domain.pack.PackPromocionItem;
+import com.jeplabs.ecommerce.domain.pack.PackPromocionService;
 import com.jeplabs.ecommerce.domain.producto.EstadoProducto;
 import com.jeplabs.ecommerce.domain.producto.PrecioHistorial;
 import com.jeplabs.ecommerce.domain.producto.Producto;
@@ -8,8 +19,10 @@ import com.jeplabs.ecommerce.domain.producto.PrecioHistorialRepository;
 import com.jeplabs.ecommerce.domain.promocion.PromocionService;
 import com.jeplabs.ecommerce.domain.usuario.Usuario;
 import com.jeplabs.ecommerce.domain.usuario.UsuarioRepository;
+import com.jeplabs.ecommerce.infra.config.MonedaConfig;
 import com.jeplabs.ecommerce.infra.exceptions.CarritoExpiradoException;
 import com.jeplabs.ecommerce.infra.exceptions.CarritoNoEncontradoException;
+import com.jeplabs.ecommerce.infra.exceptions.CarritoVacioException;
 import com.jeplabs.ecommerce.infra.exceptions.ProductoNoDisponibleException;
 import com.jeplabs.ecommerce.infra.exceptions.StockInsuficienteException;
 import lombok.RequiredArgsConstructor;
@@ -35,6 +48,27 @@ public class CarritoService {
 
     @Autowired(required = false)
     private PromocionService promocionService;
+
+    @Autowired(required = false)
+    private MotorPromocionesCarritoService motorPromociones;
+
+    @Autowired(required = false)
+    private PackPromocionService packPromocionService;
+
+    @Autowired(required = false)
+    private CuponService cuponService;
+
+    @Autowired(required = false)
+    private ServicioEnvioRepository servicioEnvioRepositorio;
+
+    @Autowired(required = false)
+    private EnvioCalculator envioCalculator;
+
+    @Autowired(required = false)
+    private IvaCalculator ivaCalculator;
+
+    @Autowired(required = false)
+    private MonedaConfig monedaConfig;
 
     @Value("${api.carrito.expiracion-minutos}")
     private long expiracionMinutos;
@@ -230,6 +264,175 @@ public class CarritoService {
         carrito.marcarComoAbandonado();
     }
 
+    // Compra en 1 clic de Pack Predeterminado Virtual (2C)
+    @Transactional
+    public DatosRespuestaCarrito agregarPack(String email, Long packId, Integer cantidadPacksRaw) {
+        if (packPromocionService == null) {
+            throw new IllegalStateException("El servicio de packs no está disponible");
+        }
+        int cantidadPacks = cantidadPacksRaw != null ? cantidadPacksRaw : 1;
+        if (cantidadPacks < 1) {
+            throw new IllegalArgumentException("La cantidad de packs debe ser al menos 1");
+        }
+
+        Usuario usuario = buscarUsuario(email);
+        PackPromocion pack = packPromocionService.buscarPackVigenteParaCarrito(packId);
+        if (pack.getMaxPacksPorOrden() != null && cantidadPacks > pack.getMaxPacksPorOrden()) {
+            throw new IllegalArgumentException(
+                    "Solo se permiten hasta " + pack.getMaxPacksPorOrden() + " unidades de este pack por orden");
+        }
+
+        ResultadoCarrito resultado = obtenerOCrearCarritoVigente(usuario);
+        Carrito carrito = resultado.carrito();
+
+        // Pre-validación atómica de disponibilidad y stock de todos los componentes del pack
+        for (PackPromocionItem req : pack.getItems()) {
+            Producto prod = buscarProductoDisponible(req.getProducto().getId());
+            int existenteEnCarrito = itemRepositorio
+                    .findByCarritoIdAndProductoId(carrito.getId(), prod.getId())
+                    .map(CarritoItem::getCantidad)
+                    .orElse(0);
+            int totalRequerido = existenteEnCarrito + (req.getCantidadRequerida() * cantidadPacks);
+            validarStock(prod, totalRequerido);
+        }
+
+        // Si todos los componentes pasan la validación, se agregan o incrementan en el carrito
+        for (PackPromocionItem req : pack.getItems()) {
+            Producto prod = productoRepositorio.findById(req.getProducto().getId()).orElseThrow();
+            int incremento = req.getCantidadRequerida() * cantidadPacks;
+            itemRepositorio.findByCarritoIdAndProductoId(carrito.getId(), prod.getId())
+                    .ifPresentOrElse(
+                            item -> item.actualizarCantidad(item.getCantidad() + incremento),
+                            () -> {
+                                BigDecimal precio = obtenerPrecioActual(prod);
+                                CarritoItem nuevoItem = new CarritoItem(carrito, prod, incremento, precio);
+                                carrito.getItems().add(nuevoItem);
+                                itemRepositorio.save(nuevoItem);
+                            }
+                    );
+        }
+
+        carrito.registrarActividad(expiracionMinutos);
+        return mapearRespuesta(carrito, resultado.carritoAnteriorExpirado());
+    }
+
+    // Aplicar cupón promocional al carrito activo (3A / 3C / 4B)
+    @Transactional
+    public DatosRespuestaCarrito aplicarCupon(String email, DatosAplicarCupon datos) {
+        if (cuponService == null || motorPromociones == null) {
+            throw new IllegalStateException("El servicio de cupones no está disponible");
+        }
+        Carrito carrito = obtenerCarritoVigenteOFallar(email);
+        if (carrito.getItems() == null || carrito.getItems().isEmpty()) {
+            throw new CarritoVacioException();
+        }
+
+        List<PackPromocionService.LineaResultadoEtapa2> lineasEtapa2 =
+                motorPromociones.evaluarHastaEtapa2(carrito);
+        Cupon cupon = cuponService.buscarYValidarCuponParaCarrito(
+                datos.codigo(), carrito.getUsuario(), lineasEtapa2);
+
+        carrito.aplicarCupon(cupon);
+        carrito.registrarActividad(expiracionMinutos);
+        return mapearRespuesta(carrito, false);
+    }
+
+    // Quitar cupón promocional del carrito activo
+    @Transactional
+    public DatosRespuestaCarrito quitarCupon(String email) {
+        Carrito carrito = obtenerCarritoVigenteOFallar(email);
+        carrito.quitarCupon();
+        carrito.registrarActividad(expiracionMinutos);
+        return mapearRespuesta(carrito, false);
+    }
+
+    // Simulación sin efectos secundarios para la pantalla de Checkout (incluye 4B y 5A)
+    @Transactional(readOnly = true)
+    public DatosResumenCheckout previewCheckout(
+            String email,
+            Long servicioEnvioId,
+            FormaPagoEnvio formaPagoEnvio,
+            String metodoPagoCodigo) {
+        if (motorPromociones == null) {
+            throw new IllegalStateException("El motor de promociones no está disponible");
+        }
+        Carrito carrito = obtenerCarritoVigenteOFallar(email);
+        if (carrito.getItems() == null || carrito.getItems().isEmpty()) {
+            throw new CarritoVacioException();
+        }
+
+        FormaPagoEnvio formaEfectiva = formaPagoEnvio != null ? formaPagoEnvio : FormaPagoEnvio.EN_LINEA;
+        MotorPromocionesCarritoService.ResultadoPipeline pipeline =
+                motorPromociones.evaluarPipeline(
+                        carrito, carrito.getUsuario(), metodoPagoCodigo, false, false);
+
+        BigDecimal cero = normalizarMontoLocal(BigDecimal.ZERO);
+        BigDecimal costoEnvio = cero;
+        boolean envioGratisAplicado = false;
+
+        if (servicioEnvioId != null && servicioEnvioRepositorio != null && envioCalculator != null) {
+            ServicioEnvio servicio = servicioEnvioRepositorio.findById(servicioEnvioId)
+                    .orElseThrow(() -> new IllegalArgumentException("Servicio de envío no encontrado"));
+            servicio.validarDisponibilidad(formaEfectiva);
+            costoEnvio = normalizarMontoLocal(envioCalculator.calcularCostoEnvio(
+                    pipeline.subtotalFinalProductos(),
+                    servicio,
+                    formaEfectiva,
+                    pipeline.envioGratisPromocional(),
+                    pipeline.incluyeEnvioExpress()
+            ));
+            envioGratisAplicado = !servicio.esRetiroEnTienda()
+                    && formaEfectiva != FormaPagoEnvio.CONTRA_ENTREGA
+                    && costoEnvio.compareTo(BigDecimal.ZERO) == 0;
+        } else if (pipeline.envioGratisPromocional() && formaEfectiva != FormaPagoEnvio.CONTRA_ENTREGA) {
+            envioGratisAplicado = true;
+        }
+
+        BigDecimal subtotalNeto = pipeline.subtotalFinalProductos();
+        BigDecimal ivaProductos = ivaCalculator != null
+                ? normalizarMontoLocal(ivaCalculator.calcularIvaTotal(subtotalNeto))
+                : cero;
+        BigDecimal ivaEnvio = ivaCalculator != null
+                ? normalizarMontoLocal(ivaCalculator.extraerIva(costoEnvio))
+                : cero;
+        BigDecimal ivaTotal = normalizarMontoLocal(ivaProductos.add(ivaEnvio));
+        BigDecimal totalPagar = normalizarMontoLocal(subtotalNeto.add(costoEnvio));
+
+        return new DatosResumenCheckout(
+                pipeline.subtotalSinDescuentos(),
+                pipeline.descuentoCatalogo(),
+                pipeline.descuentoPacks(),
+                pipeline.packsAplicados(),
+                pipeline.beneficioCarrito(),
+                pipeline.descuentoCupon(),
+                metodoPagoCodigo,
+                pipeline.promocionPagoNombre(),
+                pipeline.porcentajeDescuentoPago(),
+                pipeline.descuentoMedioPago(),
+                subtotalNeto,
+                costoEnvio,
+                envioGratisAplicado,
+                pipeline.envioGratisPromocional(),
+                pipeline.motivoEnvioGratis(),
+                pipeline.montoFaltanteEnvioGratis(),
+                ivaTotal,
+                totalPagar
+        );
+    }
+
+    private BigDecimal normalizarMontoLocal(BigDecimal monto) {
+        if (monto == null) {
+            return BigDecimal.ZERO;
+        }
+        if (monedaConfig != null) {
+            BigDecimal norm = monedaConfig.normalizarMonto(monto);
+            if (norm != null) {
+                return norm;
+            }
+        }
+        return monto;
+    }
+
     // Métodos privados auxiliares
     private PromocionService.ContextoPromocionesVigentes obtenerContextoPromociones() {
         if (promocionService == null) {
@@ -264,10 +467,16 @@ public class CarritoService {
     }
 
     private DatosRespuestaCarrito mapearRespuesta(Carrito carrito, boolean carritoAnteriorExpirado) {
-        PromocionService.ContextoPromocionesVigentes contexto = obtenerContextoPromociones();
-        sincronizarPreciosVigentes(carrito, contexto);
         DatosExpiracionCarrito expiracion = new DatosExpiracionCarrito(
                 carrito, expiracionMinutos, notificacionMinutosAntes, carritoAnteriorExpirado);
+        if (motorPromociones != null) {
+            MotorPromocionesCarritoService.ResultadoPipeline pipeline =
+                    motorPromociones.evaluarPipeline(
+                            carrito, carrito.getUsuario(), null, false, true);
+            return new DatosRespuestaCarrito(carrito, expiracion, pipeline);
+        }
+        PromocionService.ContextoPromocionesVigentes contexto = obtenerContextoPromociones();
+        sincronizarPreciosVigentes(carrito, contexto);
         return new DatosRespuestaCarrito(carrito, expiracion, contexto);
     }
 

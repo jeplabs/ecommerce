@@ -1,5 +1,6 @@
 package com.jeplabs.ecommerce.domain.carrito;
 
+import com.jeplabs.ecommerce.domain.cupon.Cupon;
 import com.jeplabs.ecommerce.domain.usuario.Usuario;
 import jakarta.persistence.*;
 import lombok.*;
@@ -25,6 +26,10 @@ public class Carrito {
     @JoinColumn(name = "usuario_id")
     private Usuario usuario;
 
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "cupon_id")
+    private Cupon cupon;
+
     @Enumerated(EnumType.STRING)
     private EstadoCarrito estado;
 
@@ -37,12 +42,35 @@ public class Carrito {
     private LocalDateTime expiraAt;
     private boolean notificacionEnviada;
 
+    public Carrito(
+            Long id,
+            Usuario usuario,
+            EstadoCarrito estado,
+            List<CarritoItem> items,
+            LocalDateTime creadoAt,
+            LocalDateTime actualizadoAt,
+            LocalDateTime expiraAt,
+            boolean notificacionEnviada) {
+        this(id, usuario, null, estado, items, creadoAt, actualizadoAt, expiraAt, notificacionEnviada);
+    }
+
     public Carrito(Usuario usuario) {
         this.usuario = usuario;
+        this.cupon = null;
         this.estado = EstadoCarrito.ACTIVO;
         this.creadoAt = LocalDateTime.now();
         this.actualizadoAt = LocalDateTime.now();
         this.notificacionEnviada = false;
+    }
+
+    public void aplicarCupon(Cupon cupon) {
+        this.cupon = cupon;
+        this.actualizadoAt = LocalDateTime.now();
+    }
+
+    public void quitarCupon() {
+        this.cupon = null;
+        this.actualizadoAt = LocalDateTime.now();
     }
 
     public void marcarComoAbandonado() {
@@ -52,6 +80,7 @@ public class Carrito {
 
     public void marcarComoConvertido() {
         this.estado = EstadoCarrito.CONVERTIDO;
+        this.cupon = null;
         this.actualizadoAt = LocalDateTime.now();
     }
 

@@ -1,5 +1,6 @@
 package com.jeplabs.ecommerce.domain.orden;
 
+import com.jeplabs.ecommerce.domain.cupon.Cupon;
 import com.jeplabs.ecommerce.domain.direccion.Direccion;
 import com.jeplabs.ecommerce.domain.envio.ServicioEnvio;
 import com.jeplabs.ecommerce.domain.pago.MetodoPago;
@@ -59,7 +60,7 @@ public class Orden {
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "metodo_pago", referencedColumnName = "codigo",
             insertable = false, updatable = false)
-            MetodoPago metodoPago; // ← referencia
+    MetodoPago metodoPago; // ← referencia
 
     @Column(name = "comprobante_url")
     private String comprobanteUrl;
@@ -83,6 +84,26 @@ public class Orden {
     @Column(name = "direccion_telefono")      private String direccionTelefono;
     @Column(name = "direccion_referencias")   private String direccionReferencias;
     @Column(name = "sucursal_horario")        private String sucursalHorario;
+
+    // Snapshot de promociones y descuentos
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "cupon_id")
+    private Cupon cupon;
+
+    @Column(name = "cupon_codigo", length = 50)
+    private String cuponCodigo;
+
+    @Column(name = "descuento_carrito", precision = 10, scale = 2)
+    private BigDecimal descuentoCarrito = BigDecimal.ZERO;
+
+    @Column(name = "descuento_medio_pago", precision = 10, scale = 2)
+    private BigDecimal descuentoMedioPago = BigDecimal.ZERO;
+
+    @Column(name = "promocion_pago_nombre", length = 150)
+    private String promocionPagoNombre;
+
+    @Column(name = "envio_gratis_promocional")
+    private boolean envioGratisPromocional;
 
     @Column(precision = 10, scale = 2) private BigDecimal subtotal;
     @Column(precision = 10, scale = 2) private BigDecimal iva;
@@ -121,10 +142,11 @@ public class Orden {
         this.direccionReferencias    = direccion.getReferencias();
         this.sucursalHorario         = null;
 
+        this.descuentoCarrito    = BigDecimal.ZERO;
+        this.descuentoMedioPago  = BigDecimal.ZERO;
         this.subtotal     = subtotal;
         this.iva          = iva;
-        this.total        = subtotal.add(costoEnvio); // total = subtotal porque IVA ya está incluido
-                                                      // agrega el costo del envío.
+        this.total        = subtotal.add(costoEnvio);
         this.notas        = notas;
         this.creadoAt     = LocalDateTime.now();
         this.actualizadoAt = LocalDateTime.now();
@@ -155,12 +177,29 @@ public class Orden {
         this.direccionReferencias    = sucursal.getReferencias();
         this.sucursalHorario         = sucursal.getHorario();
 
+        this.descuentoCarrito    = BigDecimal.ZERO;
+        this.descuentoMedioPago  = BigDecimal.ZERO;
         this.subtotal      = subtotal;
         this.iva           = iva;
         this.total         = subtotal.add(costoEnvio);
         this.notas         = notas;
         this.creadoAt      = LocalDateTime.now();
         this.actualizadoAt = LocalDateTime.now();
+    }
+
+    public void registrarResumenPromociones(
+            Cupon cupon,
+            String cuponCodigo,
+            BigDecimal descuentoCarrito,
+            BigDecimal descuentoMedioPago,
+            String promocionPagoNombre,
+            boolean envioGratisPromocional) {
+        this.cupon = cupon;
+        this.cuponCodigo = cuponCodigo;
+        this.descuentoCarrito = descuentoCarrito != null ? descuentoCarrito : BigDecimal.ZERO;
+        this.descuentoMedioPago = descuentoMedioPago != null ? descuentoMedioPago : BigDecimal.ZERO;
+        this.promocionPagoNombre = promocionPagoNombre;
+        this.envioGratisPromocional = envioGratisPromocional;
     }
 
     public void cambiarEstado(EstadoOrden nuevoEstado) {
@@ -208,6 +247,31 @@ public class Orden {
         this.actualizadoAt = LocalDateTime.now();
     }
 
+    public void recalcularPorCambioMetodoPago(
+            String nuevoMetodoPagoCodigo,
+            FormaPagoEnvio nuevaFormaPagoEnvio,
+            BigDecimal nuevoSubtotal,
+            BigDecimal nuevoDescuentoMedioPago,
+            String nuevaPromocionPagoNombre,
+            BigDecimal nuevoCostoEnvio,
+            BigDecimal nuevoIva) {
+        if (this.estado != EstadoOrden.PENDIENTE) {
+            throw new EstadoInvalidoException(this.estado.name(), EstadoOrden.PENDIENTE.name());
+        }
+        this.metodoPagoCodigo = nuevoMetodoPagoCodigo;
+        this.formaPagoEnvio = nuevaFormaPagoEnvio;
+        this.subtotal = nuevoSubtotal;
+        this.descuentoMedioPago = nuevoDescuentoMedioPago != null ? nuevoDescuentoMedioPago : BigDecimal.ZERO;
+        this.promocionPagoNombre = nuevaPromocionPagoNombre;
+        this.costoEnvio = nuevoCostoEnvio;
+        this.iva = nuevoIva;
+        this.total = nuevoSubtotal.add(nuevoCostoEnvio);
+        this.notaEnvio = this.servicioEnvio != null
+                ? generarNotaEnvio(nuevaFormaPagoEnvio, this.servicioEnvio)
+                : this.notaEnvio;
+        this.actualizadoAt = LocalDateTime.now();
+    }
+
     public void agregarComprobante(String url, String nombre) {
         this.comprobanteUrl    = url;
         this.comprobanteNombre = nombre;
@@ -228,5 +292,4 @@ public class Orden {
         }
         return null;
     }
-
 }

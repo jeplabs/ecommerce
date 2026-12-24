@@ -26,4 +26,15 @@ public interface OrdenRepository extends JpaRepository<Orden, Long> {
     // Carga la orden con sus items de forma eager para pasarelas de pago y confirmaciones
     @Query("SELECT o FROM Orden o LEFT JOIN FETCH o.items WHERE o.id = :id")
     Optional<Orden> findByIdConItems(@Param("id") Long id);
+
+    // Verifica si el usuario ya tiene órdenes efectivas o pendientes (para validación de Primera Compra 3C)
+    @Query("""
+            SELECT COUNT(o) > 0 FROM Orden o
+            WHERE o.usuario.id = :usuarioId
+              AND o.estado NOT IN (
+                  com.jeplabs.ecommerce.domain.orden.EstadoOrden.CANCELADA,
+                  com.jeplabs.ecommerce.domain.orden.EstadoOrden.REEMBOLSADO
+              )
+            """)
+    boolean tieneOrdenesEfectivasOPendientes(@Param("usuarioId") Long usuarioId);
 }

@@ -9,27 +9,33 @@ import java.util.List;
 public record DatosRespuestaOrden(
         Long id,
         EstadoOrden estado,
-        Long direccionId, // null si la dirección fue eliminada o si es retiro en tienda
-        Long sucursalId,  // null si es envío a domicilio o si la sucursal fue eliminada
+        Long direccionId,
+        Long sucursalId,
         DatosRespuestaDireccionOrden direccionEnvio,
-        String servicioEnvio,       //  nombre del servicio
-        FormaPagoEnvio formaPagoEnvio,        // forma de pago
-        String metodoPago,              // ← código del método
-        String metodoPagoNombre,        // ← nombre legible
-        TipoMetodoPago tipoMetodoPago,  // ← tipo para lógica en frontend
+        String servicioEnvio,
+        FormaPagoEnvio formaPagoEnvio,
+        String metodoPago,
+        String metodoPagoNombre,
+        TipoMetodoPago tipoMetodoPago,
         List<DatosRespuestaOrdenItem> items,
+        String cuponCodigo,
+        BigDecimal descuentoCarrito,
+        BigDecimal descuentoMedioPago,
+        String promocionPagoNombre,
+        boolean envioGratisPromocional,
         BigDecimal subtotal,
         BigDecimal iva,
-        BigDecimal costoEnvio,      // costo de envío
+        BigDecimal costoEnvio,
         String notaEnvio,
         BigDecimal total,
-        String comprobanteUrl,          // ← nuevo
-        String comprobanteNombre,       // ← nuevo
-        LocalDateTime comprobanteFecha, //
+        String comprobanteUrl,
+        String comprobanteNombre,
+        LocalDateTime comprobanteFecha,
         String notas,
         LocalDateTime creadoAt,
         LocalDateTime actualizadoAt
 ) {
+    // Constructor retrocompatible de 21 argumentos
     public DatosRespuestaOrden(
             Long id,
             EstadoOrden estado,
@@ -65,6 +71,67 @@ public record DatosRespuestaOrden(
                 metodoPagoNombre,
                 tipoMetodoPago,
                 items,
+                null,
+                BigDecimal.ZERO,
+                BigDecimal.ZERO,
+                null,
+                false,
+                subtotal,
+                iva,
+                costoEnvio,
+                notaEnvio,
+                total,
+                comprobanteUrl,
+                comprobanteNombre,
+                comprobanteFecha,
+                notas,
+                creadoAt,
+                actualizadoAt
+        );
+    }
+
+    // Constructor retrocompatible de 22 argumentos
+    public DatosRespuestaOrden(
+            Long id,
+            EstadoOrden estado,
+            Long direccionId,
+            Long sucursalId,
+            DatosRespuestaDireccionOrden direccionEnvio,
+            String servicioEnvio,
+            FormaPagoEnvio formaPagoEnvio,
+            String metodoPago,
+            String metodoPagoNombre,
+            TipoMetodoPago tipoMetodoPago,
+            List<DatosRespuestaOrdenItem> items,
+            BigDecimal subtotal,
+            BigDecimal iva,
+            BigDecimal costoEnvio,
+            String notaEnvio,
+            BigDecimal total,
+            String comprobanteUrl,
+            String comprobanteNombre,
+            LocalDateTime comprobanteFecha,
+            String notas,
+            LocalDateTime creadoAt,
+            LocalDateTime actualizadoAt
+    ) {
+        this(
+                id,
+                estado,
+                direccionId,
+                sucursalId,
+                direccionEnvio,
+                servicioEnvio,
+                formaPagoEnvio,
+                metodoPago,
+                metodoPagoNombre,
+                tipoMetodoPago,
+                items,
+                null,
+                BigDecimal.ZERO,
+                BigDecimal.ZERO,
+                null,
+                false,
                 subtotal,
                 iva,
                 costoEnvio,
@@ -94,6 +161,11 @@ public record DatosRespuestaOrden(
                 orden.getItems().stream()
                         .map(DatosRespuestaOrdenItem::new)
                         .toList(),
+                orden.getCuponCodigo(),
+                orden.getDescuentoCarrito() != null ? orden.getDescuentoCarrito() : BigDecimal.ZERO,
+                orden.getDescuentoMedioPago() != null ? orden.getDescuentoMedioPago() : BigDecimal.ZERO,
+                orden.getPromocionPagoNombre(),
+                orden.isEnvioGratisPromocional(),
                 orden.getSubtotal(),
                 orden.getIva(),
                 orden.getCostoEnvio(),

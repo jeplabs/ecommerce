@@ -1,7 +1,9 @@
 package com.jeplabs.ecommerce.domain.envio;
 
+import com.jeplabs.ecommerce.domain.cupon.CuponService;
 import com.jeplabs.ecommerce.domain.orden.FormaPagoEnvio;
 import lombok.RequiredArgsConstructor;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -15,7 +17,10 @@ public class ServicioEnvioService {
     private final ServicioEnvioRepository repositorio;
     private final EnvioCalculator envioCalculator;
 
-    // Lista servicios activos con costos calculados según subtotal
+    @Autowired(required = false)
+    private CuponService cuponService;
+
+    // Lista servicios activos con costos calculados según subtotal y campañas 4B
     public DatosRespuestaOpcionesEnvio listarOpcionesEnvio(BigDecimal subtotal, FormaPagoEnvio formaPagoEnvio) {
         List<ServicioEnvio> servicios = repositorio.findByActivoTrueOrderByIdAsc();
 
@@ -26,9 +31,18 @@ public class ServicioEnvioService {
                     .toList();
         }
 
+        CuponService.ResultadoEnvioGratis4B promo4B = (cuponService != null && formaPagoEnvio != FormaPagoEnvio.CONTRA_ENTREGA)
+                ? cuponService.evaluarCampanaEnvioGratisGlobalPorSubtotal(subtotal)
+                : CuponService.ResultadoEnvioGratis4B.noAplica();
+
         boolean envioGratis = servicios.stream()
+                .filter(s -> !s.esRetiroEnTienda())
                 .anyMatch(s -> envioCalculator.aplicaEnvioGratis(
-                        subtotal, s, formaPagoEnvio));
+                        subtotal, s, formaPagoEnvio, promo4B.aplica(), promo4B.incluyeExpress()));
+
+        String motivo = promo4B.aplica()
+                ? promo4B.motivo()
+                : (envioGratis ? "Compra alcanza el mínimo para envío gratis" : null);
 
         List<DatosRespuestaServicioEnvio> opciones = servicios.stream()
                 .map(DatosRespuestaServicioEnvio::new)
@@ -38,6 +52,8 @@ public class ServicioEnvioService {
                 envioGratis,
                 envioGratis ? BigDecimal.ZERO : null,
                 envioCalculator.getMontoMinimoGratis(),
+                promo4B.aplica(),
+                motivo,
                 opciones
         );
     }

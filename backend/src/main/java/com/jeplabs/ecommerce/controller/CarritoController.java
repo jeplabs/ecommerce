@@ -2,9 +2,13 @@ package com.jeplabs.ecommerce.controller;
 
 import com.jeplabs.ecommerce.domain.carrito.CarritoService;
 import com.jeplabs.ecommerce.domain.carrito.DatosAgregarItem;
+import com.jeplabs.ecommerce.domain.carrito.DatosAgregarPackCarrito;
 import com.jeplabs.ecommerce.domain.carrito.DatosActualizarCantidad;
 import com.jeplabs.ecommerce.domain.carrito.DatosRespuestaCarrito;
 import com.jeplabs.ecommerce.domain.carrito.DatosRespuestaRestauracion;
+import com.jeplabs.ecommerce.domain.carrito.DatosResumenCheckout;
+import com.jeplabs.ecommerce.domain.cupon.DatosAplicarCupon;
+import com.jeplabs.ecommerce.domain.orden.FormaPagoEnvio;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import io.swagger.v3.oas.annotations.responses.ApiResponses;
@@ -117,5 +121,52 @@ public class CarritoController {
     @PostMapping("/restaurar")
     public ResponseEntity<DatosRespuestaRestauracion> restaurarCarrito(Authentication authentication) {
         return ResponseEntity.ok(service.restaurar(authentication.getName()));
+    }
+
+    @Operation(
+            summary = "Agregar pack predeterminado al carrito en 1 clic (2C)",
+            description = "Valida atómicamente el stock de todos los productos del pack y los agrega al carrito aplicando el descuento del pack."
+    )
+    @PostMapping("/packs/{packId}")
+    public ResponseEntity<DatosRespuestaCarrito> agregarPack(
+            Authentication authentication,
+            @PathVariable Long packId,
+            @RequestBody(required = false) @Valid DatosAgregarPackCarrito datos) {
+        Integer cantidad = datos != null ? datos.cantidad() : 1;
+        return ResponseEntity.ok(service.agregarPack(authentication.getName(), packId, cantidad));
+    }
+
+    @Operation(
+            summary = "Aplicar cupón promocional al carrito (3A / 3C / 4B)",
+            description = "Valida vigencia, moneda, monto mínimo, primera compra, cupos y aplica el cupón al carrito activo."
+    )
+    @PostMapping("/cupon")
+    public ResponseEntity<DatosRespuestaCarrito> aplicarCupon(
+            Authentication authentication,
+            @RequestBody @Valid DatosAplicarCupon datos) {
+        return ResponseEntity.ok(service.aplicarCupon(authentication.getName(), datos));
+    }
+
+    @Operation(
+            summary = "Quitar cupón promocional del carrito",
+            description = "Remueve el cupón actualmente asociado al carrito activo."
+    )
+    @DeleteMapping("/cupon")
+    public ResponseEntity<DatosRespuestaCarrito> quitarCupon(Authentication authentication) {
+        return ResponseEntity.ok(service.quitarCupon(authentication.getName()));
+    }
+
+    @Operation(
+            summary = "Simular resumen de totales para Checkout (incluye 4B y 5A)",
+            description = "Calcula el desglose completo incluyendo envío gratis promocional y descuento por medio de pago (ej. TRANSFERENCIA) sin modificar la base de datos."
+    )
+    @GetMapping("/preview-checkout")
+    public ResponseEntity<DatosResumenCheckout> previewCheckout(
+            Authentication authentication,
+            @RequestParam(required = false) Long servicioEnvioId,
+            @RequestParam(defaultValue = "EN_LINEA") FormaPagoEnvio formaPagoEnvio,
+            @RequestParam(required = false) String metodoPagoCodigo) {
+        return ResponseEntity.ok(service.previewCheckout(
+                authentication.getName(), servicioEnvioId, formaPagoEnvio, metodoPagoCodigo));
     }
 }

@@ -180,11 +180,62 @@ CREATE TABLE metodos_pago (
 );
 
 -- -----------------------------------------------------------------------------
--- 4. Carrito, Órdenes y Pasarelas de Pago
+-- 4. Cupones, Carrito, Órdenes y Pasarelas de Pago
 -- -----------------------------------------------------------------------------
+CREATE TABLE cupones (
+    id                      BIGSERIAL PRIMARY KEY,
+    codigo                  VARCHAR(50) UNIQUE,
+    aplicacion_automatica   BOOLEAN NOT NULL DEFAULT FALSE,
+    nombre                  VARCHAR(150) NOT NULL,
+    descripcion             VARCHAR(500),
+    tipo_beneficio          VARCHAR(30) NOT NULL,
+    valor                   NUMERIC(10,2),
+    moneda                  VARCHAR(10),
+    monto_minimo_compra     NUMERIC(10,2),
+    monto_maximo_descuento  NUMERIC(10,2),
+    aplica_sobre_ofertas    BOOLEAN NOT NULL DEFAULT FALSE,
+    incluye_envio_express   BOOLEAN NOT NULL DEFAULT FALSE,
+    solo_primera_compra     BOOLEAN NOT NULL DEFAULT FALSE,
+    restringido_a_usuarios  BOOLEAN NOT NULL DEFAULT FALSE,
+    max_usos_totales        INTEGER,
+    usos_actuales           INTEGER NOT NULL DEFAULT 0,
+    max_usos_por_usuario    INTEGER DEFAULT 1,
+    fecha_inicio            TIMESTAMP NOT NULL,
+    fecha_fin               TIMESTAMP NOT NULL,
+    activo                  BOOLEAN NOT NULL DEFAULT TRUE,
+    created_at              TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    updated_at              TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    CONSTRAINT chk_cupones_fechas CHECK (fecha_fin > fecha_inicio),
+    CONSTRAINT chk_cupones_codigo_o_auto CHECK (
+        (aplicacion_automatica = TRUE AND codigo IS NULL)
+        OR (aplicacion_automatica = FALSE AND codigo IS NOT NULL)
+    )
+);
+
+CREATE INDEX idx_cupones_vigencia ON cupones (activo, aplicacion_automatica, fecha_inicio, fecha_fin);
+
+CREATE TABLE cupon_productos (
+    cupon_id    BIGINT NOT NULL REFERENCES cupones(id) ON DELETE CASCADE,
+    producto_id BIGINT NOT NULL REFERENCES productos(id) ON DELETE CASCADE,
+    PRIMARY KEY (cupon_id, producto_id)
+);
+
+CREATE TABLE cupon_categorias (
+    cupon_id     BIGINT NOT NULL REFERENCES cupones(id) ON DELETE CASCADE,
+    categoria_id BIGINT NOT NULL REFERENCES categorias(id) ON DELETE CASCADE,
+    PRIMARY KEY (cupon_id, categoria_id)
+);
+
+CREATE TABLE cupon_emails_permitidos (
+    cupon_id BIGINT NOT NULL REFERENCES cupones(id) ON DELETE CASCADE,
+    email    VARCHAR(255) NOT NULL,
+    PRIMARY KEY (cupon_id, email)
+);
+
 CREATE TABLE carritos (
     id                      BIGSERIAL PRIMARY KEY,
     usuario_id              BIGINT NOT NULL REFERENCES usuarios(id),
+    cupon_id                BIGINT REFERENCES cupones(id) ON DELETE SET NULL,
     estado                  VARCHAR(20) NOT NULL DEFAULT 'ACTIVO',
     expira_at               TIMESTAMP NOT NULL DEFAULT NOW() + INTERVAL '72 hours',
     notificacion_enviada    BOOLEAN NOT NULL DEFAULT FALSE,
@@ -232,6 +283,14 @@ CREATE TABLE ordenes (
     direccion_referencias   VARCHAR(500),
     sucursal_horario        VARCHAR(255),
 
+    -- Promociones y descuentos aplicados (Snapshot)
+    cupon_id                 BIGINT REFERENCES cupones(id) ON DELETE SET NULL,
+    cupon_codigo             VARCHAR(50),
+    descuento_carrito        NUMERIC(10,2) NOT NULL DEFAULT 0,
+    descuento_medio_pago     NUMERIC(10,2) NOT NULL DEFAULT 0,
+    promocion_pago_nombre    VARCHAR(150),
+    envio_gratis_promocional BOOLEAN NOT NULL DEFAULT FALSE,
+
     -- Totales
     subtotal                NUMERIC(10,2) NOT NULL,
     iva                     NUMERIC(10,2) NOT NULL,
@@ -253,11 +312,15 @@ CREATE TABLE orden_items (
     sku             VARCHAR(100) NOT NULL,
     nombre_producto VARCHAR(255) NOT NULL,
 
-    cantidad        INTEGER NOT NULL,
-    precio_unitario NUMERIC(10,2) NOT NULL,
-    precio_base     NUMERIC(10,2) NOT NULL,
-    iva_unitario    NUMERIC(10,2) NOT NULL,
-    subtotal        NUMERIC(10,2) NOT NULL
+    cantidad              INTEGER NOT NULL,
+    precio_original       NUMERIC(10,2),
+    precio_pre_medio_pago NUMERIC(10,2),
+    descuento_unitario    NUMERIC(10,2) NOT NULL DEFAULT 0,
+    etiqueta_promocion    VARCHAR(150),
+    precio_unitario       NUMERIC(10,2) NOT NULL,
+    precio_base           NUMERIC(10,2) NOT NULL,
+    iva_unitario          NUMERIC(10,2) NOT NULL,
+    subtotal              NUMERIC(10,2) NOT NULL
 );
 
 CREATE TABLE webpay_transacciones (
@@ -371,3 +434,80 @@ CREATE TABLE promocion_categorias (
 
 CREATE INDEX idx_promocion_categorias_categoria_id
     ON promocion_categorias (categoria_id);
+
+-- -----------------------------------------------------------------------------
+-- 7. Packs Promocionales (2C), Redenciones de Cupones (3A/3C/4B) y Medio de Pago (5A)
+-- -----------------------------------------------------------------------------
+CREATE TABLE packs_promocionales (
+    id                  BIGSERIAL PRIMARY KEY,
+    nombre              VARCHAR(150) NOT NULL,
+    descripcion         VARCHAR(500),
+    imagen_url          VARCHAR(500),
+    tipo_descuento      VARCHAR(20) NOT NULL,
+    valor_descuento     NUMERIC(10,2) NOT NULL,
+    moneda              VARCHAR(10),
+    max_packs_por_orden INTEGER,
+    fecha_inicio        TIMESTAMP NOT NULL,
+    fecha_fin           TIMESTAMP NOT NULL,
+    activo              BOOLEAN NOT NULL DEFAULT TRUE,
+    created_at          TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    updated_at          TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    CONSTRAINT chk_packs_valor CHECK (valor_descuento > 0),
+    CONSTRAINT chk_packs_fechas CHECK (fecha_fin > fecha_inicio)
+);
+
+CREATE INDEX idx_packs_promocionales_vigencia
+    ON packs_promocionales (activo, fecha_inicio, fecha_fin);
+
+CREATE TABLE pack_promocional_items (
+    id                 BIGSERIAL PRIMARY KEY,
+    pack_id            BIGINT NOT NULL REFERENCES packs_promocionales(id) ON DELETE CASCADE,
+    producto_id        BIGINT NOT NULL REFERENCES productos(id) ON DELETE CASCADE,
+    cantidad_requerida INTEGER NOT NULL DEFAULT 1,
+    CONSTRAINT chk_pack_item_cantidad CHECK (cantidad_requerida >= 1),
+    UNIQUE (pack_id, producto_id)
+);
+
+CREATE INDEX idx_pack_promocional_items_producto_id
+    ON pack_promocional_items (producto_id);
+
+CREATE TABLE cupon_redenciones (
+    id              BIGSERIAL PRIMARY KEY,
+    cupon_id        BIGINT NOT NULL REFERENCES cupones(id) ON DELETE CASCADE,
+    usuario_id      BIGINT NOT NULL REFERENCES usuarios(id) ON DELETE CASCADE,
+    orden_id        BIGINT NOT NULL REFERENCES ordenes(id) ON DELETE CASCADE,
+    codigo_snapshot VARCHAR(50),
+    monto_descuento NUMERIC(10,2) NOT NULL DEFAULT 0,
+    estado          VARCHAR(20) NOT NULL DEFAULT 'APLICADO',
+    creado_at       TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    actualizado_at  TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    UNIQUE (cupon_id, orden_id)
+);
+
+CREATE INDEX idx_cupon_redenciones_usuario_estado
+    ON cupon_redenciones (cupon_id, usuario_id, estado);
+CREATE INDEX idx_cupon_redenciones_orden_id
+    ON cupon_redenciones (orden_id);
+
+CREATE TABLE promociones_medio_pago (
+    id                     BIGSERIAL PRIMARY KEY,
+    nombre                 VARCHAR(150) NOT NULL,
+    descripcion            VARCHAR(500),
+    metodo_pago_codigo     VARCHAR(50) NOT NULL,
+    porcentaje_descuento   NUMERIC(5,2) NOT NULL,
+    moneda                 VARCHAR(10),
+    monto_minimo_compra    NUMERIC(10,2),
+    monto_maximo_descuento NUMERIC(10,2),
+    aplica_sobre_ofertas   BOOLEAN NOT NULL DEFAULT TRUE,
+    aplica_con_cupon       BOOLEAN NOT NULL DEFAULT FALSE,
+    fecha_inicio           TIMESTAMP NOT NULL,
+    fecha_fin              TIMESTAMP NOT NULL,
+    activo                 BOOLEAN NOT NULL DEFAULT TRUE,
+    created_at             TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    updated_at             TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    CONSTRAINT chk_promo_pago_porcentaje CHECK (porcentaje_descuento > 0 AND porcentaje_descuento < 100),
+    CONSTRAINT chk_promo_pago_fechas CHECK (fecha_fin > fecha_inicio)
+);
+
+CREATE INDEX idx_promociones_medio_pago_vigencia
+    ON promociones_medio_pago (metodo_pago_codigo, activo, fecha_inicio, fecha_fin);

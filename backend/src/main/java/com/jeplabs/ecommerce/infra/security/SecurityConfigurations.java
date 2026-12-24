@@ -64,6 +64,10 @@ public class SecurityConfigurations {
                         .requestMatchers(HttpMethod.GET, "/api/config").permitAll() // ← nuevo
                         .requestMatchers(HttpMethod.GET, "/api/banners").permitAll() // ← banners públicos del Home
                         .requestMatchers(HttpMethod.GET, "/api/promociones").permitAll() // ← promociones vigentes públicas
+                        .requestMatchers(HttpMethod.GET, "/api/packs").permitAll() // ← packs predeterminados públicos (2C)
+                        .requestMatchers(HttpMethod.GET, "/api/packs/producto/**").permitAll() // ← packs por producto públicos
+                        .requestMatchers(HttpMethod.GET, "/api/pagos/promociones").permitAll() // ← promociones por medio de pago públicas (5A)
+                        .requestMatchers(HttpMethod.GET, "/api/envio/opciones").permitAll() // ← opciones de envío públicas para checkout
                         .requestMatchers("/api/usuarios/perfil").authenticated()
                         .requestMatchers("/swagger-ui.html").permitAll()
                         .requestMatchers("/swagger-ui/**").permitAll()

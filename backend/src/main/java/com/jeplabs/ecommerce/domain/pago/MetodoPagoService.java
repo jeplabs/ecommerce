@@ -1,6 +1,7 @@
 package com.jeplabs.ecommerce.domain.pago;
 
 import lombok.RequiredArgsConstructor;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -12,11 +13,19 @@ public class MetodoPagoService {
 
     private final MetodoPagoRepository repositorio;
 
-    // Público - cliente ve métodos activos
+    @Autowired(required = false)
+    private PromocionMedioPagoService promocionMedioPagoService;
+
+    // Público - cliente ve métodos activos enriquecidos con promoción vigente (5A) si existe
     public List<DatosRespuestaMetodoPago> listarActivos() {
         return repositorio.findByActivoTrueOrderByOrdenVisualizacionAsc()
                 .stream()
-                .map(DatosRespuestaMetodoPago::new)
+                .map(m -> new DatosRespuestaMetodoPago(
+                        m,
+                        promocionMedioPagoService != null
+                                ? promocionMedioPagoService.obtenerMejorVigenteParaMetodo(m.getCodigo())
+                                : null
+                ))
                 .toList();
     }
 

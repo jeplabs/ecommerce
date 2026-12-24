@@ -3,6 +3,8 @@ package com.jeplabs.ecommerce.domain.orden;
 import com.jeplabs.ecommerce.domain.banco.CuentaBancariaRepository;
 import com.jeplabs.ecommerce.domain.banco.DatosRespuestaCuentaBancaria;
 import com.jeplabs.ecommerce.domain.carrito.*;
+import com.jeplabs.ecommerce.domain.cupon.Cupon;
+import com.jeplabs.ecommerce.domain.cupon.CuponService;
 import com.jeplabs.ecommerce.domain.direccion.Direccion;
 import com.jeplabs.ecommerce.domain.direccion.DireccionRepository;
 import com.jeplabs.ecommerce.domain.envio.EnvioCalculator;
@@ -10,6 +12,7 @@ import com.jeplabs.ecommerce.domain.envio.ServicioEnvio;
 import com.jeplabs.ecommerce.domain.envio.ServicioEnvioRepository;
 import com.jeplabs.ecommerce.domain.pago.MetodoPago;
 import com.jeplabs.ecommerce.domain.pago.MetodoPagoService;
+import com.jeplabs.ecommerce.domain.pago.PromocionMedioPagoService;
 import com.jeplabs.ecommerce.domain.pago.TipoMetodoPago;
 import com.jeplabs.ecommerce.domain.pago.qpaypro.EstadoQPayPro;
 import com.jeplabs.ecommerce.domain.pago.qpaypro.QPayProTransaccion;
@@ -18,6 +21,7 @@ import com.jeplabs.ecommerce.domain.producto.PrecioHistorial;
 import com.jeplabs.ecommerce.domain.producto.Producto;
 import com.jeplabs.ecommerce.domain.producto.ProductoRepository;
 import com.jeplabs.ecommerce.domain.promocion.PromocionService;
+import com.jeplabs.ecommerce.domain.promocion.ProrrateadorDescuentoCalculator;
 import com.jeplabs.ecommerce.domain.sucursal.Sucursal;
 import com.jeplabs.ecommerce.domain.sucursal.SucursalRepository;
 import com.jeplabs.ecommerce.domain.usuario.Usuario;
@@ -73,6 +77,15 @@ public class OrdenService {
 
     @Autowired(required = false)
     private PromocionService promocionService;
+
+    @Autowired(required = false)
+    private MotorPromocionesCarritoService motorPromociones;
+
+    @Autowired(required = false)
+    private CuponService cuponService;
+
+    @Autowired(required = false)
+    private PromocionMedioPagoService promocionMedioPagoService;
 
     private PromocionService.ContextoPromocionesVigentes obtenerContextoPromociones() {
         if (promocionService == null) {
@@ -223,46 +236,128 @@ public class OrdenService {
                     );
             ordenRepositorio.save(orden);
 
-            PromocionService.ContextoPromocionesVigentes contextoPromo = obtenerContextoPromociones();
+            if (motorPromociones != null) {
+                java.util.Map<Long, Producto> productosFrescos = new java.util.LinkedHashMap<>();
+                for (CarritoItem carritoItem : carrito.getItems()) {
+                    Producto producto = productoRepositorio
+                            .findById(carritoItem.getProducto().getId())
+                            .orElseThrow(() -> new IllegalArgumentException("Producto no encontrado"));
 
-            for (CarritoItem carritoItem : carrito.getItems()) {
-                Producto producto = productoRepositorio
-                        .findById(carritoItem.getProducto().getId())
-                        .orElseThrow(() -> new IllegalArgumentException("Producto no encontrado"));
+                    if (!producto.getEstado().esComprable()) {
+                        throw new ProductoNoDisponibleException(producto.getNombre());
+                    }
 
-                if (!producto.getEstado().esComprable()) {
-                    throw new ProductoNoDisponibleException(producto.getNombre());
+                    if (producto.getStock() < carritoItem.getCantidad()) {
+                        throw new StockInsuficienteException(producto.getNombre(), producto.getStock());
+                    }
+                    productosFrescos.put(producto.getId(), producto);
                 }
 
-                if (producto.getStock() < carritoItem.getCantidad()) {
-                    throw new StockInsuficienteException(producto.getNombre(), producto.getStock());
+                MotorPromocionesCarritoService.ResultadoPipeline pipeline =
+                        motorPromociones.evaluarPipeline(
+                                carrito, usuario, datos.metodoPagoCodigo(), true, false);
+
+                for (CarritoItem carritoItem : carrito.getItems()) {
+                    Producto producto = productosFrescos.get(carritoItem.getProducto().getId());
+                    producto.descontarStock(carritoItem.getCantidad());
+                    productoRepositorio.save(producto);
                 }
 
-                BigDecimal precioUnitario = resolverPrecioUnitarioVigente(producto, carritoItem, contextoPromo);
-                BigDecimal precioBase     = normalizarMonto(ivaCalculator.extraerPrecioBase(precioUnitario));
-                BigDecimal ivaUnitario    = normalizarMonto(ivaCalculator.extraerIva(precioUnitario));
+                for (ProrrateadorDescuentoCalculator.LineaProrrateada lp : pipeline.lineasFinales()) {
+                    Producto producto = productosFrescos.getOrDefault(lp.producto().getId(), lp.producto());
+                    BigDecimal precioUnitario = normalizarMonto(lp.precioUnitarioFinal());
+                    BigDecimal precioBase     = normalizarMonto(ivaCalculator.extraerPrecioBase(precioUnitario));
+                    BigDecimal ivaUnitario    = normalizarMonto(ivaCalculator.extraerIva(precioUnitario));
 
-                OrdenItem ordenItem = new OrdenItem(
-                        orden, producto, carritoItem.getCantidad(),
-                        precioUnitario, precioBase, ivaUnitario
+                    OrdenItem ordenItem = new OrdenItem(
+                            orden,
+                            producto,
+                            lp.cantidad(),
+                            normalizarMonto(lp.precioOriginalUnitario()),
+                            normalizarMonto(lp.precioPreEtapaUnitario()),
+                            normalizarMonto(lp.descuentoTotalUnitario()),
+                            lp.etiquetaPromocion(),
+                            precioUnitario,
+                            precioBase,
+                            ivaUnitario
+                    );
+                    ordenItems.add(ordenItem);
+                    subtotal = subtotal.add(ordenItem.getSubtotal());
+                }
+
+                subtotal = normalizarMonto(subtotal);
+                costoEnvio = normalizarMonto(envioCalculator.calcularCostoEnvio(
+                        subtotal,
+                        servicioEnvio,
+                        datos.formaPagoEnvio(),
+                        pipeline.envioGratisPromocional(),
+                        pipeline.incluyeEnvioExpress()
+                ));
+                BigDecimal ivaProductos = normalizarMonto(ivaCalculator.calcularIvaTotal(subtotal));
+                BigDecimal ivaEnvio     = normalizarMonto(ivaCalculator.extraerIva(costoEnvio));
+                BigDecimal ivaTotal     = normalizarMonto(ivaProductos.add(ivaEnvio));
+
+                Cupon cuponAplicado = pipeline.cuponARedimir();
+                String codigoCuponSnapshot = cuponAplicado != null
+                        ? (cuponAplicado.getCodigo() != null ? cuponAplicado.getCodigo() : cuponAplicado.getNombre())
+                        : null;
+
+                if (cuponAplicado != null && cuponService != null) {
+                    cuponService.registrarRedencionEnOrden(
+                            cuponAplicado, usuario, orden, pipeline.descuentoCupon());
+                }
+
+                orden.registrarResumenPromociones(
+                        cuponAplicado,
+                        codigoCuponSnapshot,
+                        normalizarMonto(pipeline.descuentoCupon()),
+                        normalizarMonto(pipeline.descuentoMedioPago()),
+                        pipeline.promocionPagoNombre(),
+                        pipeline.envioGratisPromocional()
                 );
-                ordenItems.add(ordenItem);
+                orden.actualizarTotales(subtotal, ivaTotal, costoEnvio);
+            } else {
+                PromocionService.ContextoPromocionesVigentes contextoPromo = obtenerContextoPromociones();
 
-                producto.descontarStock(carritoItem.getCantidad());
-                productoRepositorio.save(producto);
+                for (CarritoItem carritoItem : carrito.getItems()) {
+                    Producto producto = productoRepositorio
+                            .findById(carritoItem.getProducto().getId())
+                            .orElseThrow(() -> new IllegalArgumentException("Producto no encontrado"));
 
-                subtotal = subtotal.add(ordenItem.getSubtotal());
+                    if (!producto.getEstado().esComprable()) {
+                        throw new ProductoNoDisponibleException(producto.getNombre());
+                    }
+
+                    if (producto.getStock() < carritoItem.getCantidad()) {
+                        throw new StockInsuficienteException(producto.getNombre(), producto.getStock());
+                    }
+
+                    BigDecimal precioUnitario = resolverPrecioUnitarioVigente(producto, carritoItem, contextoPromo);
+                    BigDecimal precioBase     = normalizarMonto(ivaCalculator.extraerPrecioBase(precioUnitario));
+                    BigDecimal ivaUnitario    = normalizarMonto(ivaCalculator.extraerIva(precioUnitario));
+
+                    OrdenItem ordenItem = new OrdenItem(
+                            orden, producto, carritoItem.getCantidad(),
+                            precioUnitario, precioBase, ivaUnitario
+                    );
+                    ordenItems.add(ordenItem);
+
+                    producto.descontarStock(carritoItem.getCantidad());
+                    productoRepositorio.save(producto);
+
+                    subtotal = subtotal.add(ordenItem.getSubtotal());
+                }
+
+                // Recalcular costo de envío con subtotal real y desglosar IVA
+                subtotal = normalizarMonto(subtotal);
+                costoEnvio = normalizarMonto(envioCalculator.calcularCostoEnvio(subtotal, servicioEnvio, datos.formaPagoEnvio()));
+                BigDecimal ivaProductos = normalizarMonto(ivaCalculator.calcularIvaTotal(subtotal));
+                BigDecimal ivaEnvio     = normalizarMonto(ivaCalculator.extraerIva(costoEnvio));
+                BigDecimal ivaTotal     = normalizarMonto(ivaProductos.add(ivaEnvio));
+
+                // Actualizar totales de la orden de forma definitiva
+                orden.actualizarTotales(subtotal, ivaTotal, costoEnvio);
             }
-
-            // Recalcular costo de envío con subtotal real y desglosar IVA
-            subtotal = normalizarMonto(subtotal);
-            costoEnvio = normalizarMonto(envioCalculator.calcularCostoEnvio(subtotal, servicioEnvio, datos.formaPagoEnvio()));
-            BigDecimal ivaProductos = normalizarMonto(ivaCalculator.calcularIvaTotal(subtotal));
-            BigDecimal ivaEnvio     = normalizarMonto(ivaCalculator.extraerIva(costoEnvio));
-            BigDecimal ivaTotal     = normalizarMonto(ivaProductos.add(ivaEnvio));
-
-            // Actualizar totales de la orden de forma definitiva
-            orden.actualizarTotales(subtotal, ivaTotal, costoEnvio);
 
             itemRepositorio.saveAll(ordenItems);
             orden.getItems().addAll(ordenItems);
@@ -314,6 +409,7 @@ public class OrdenService {
         if (orden.getEstado() == EstadoOrden.PENDIENTE) {
             orden.cancelar(); // Pasa a CANCELADA
             devolverStock(orden);
+            liberarCuponSiAplica(orden.getId());
             anularTransaccionesQPayProPendientes(orden.getId());
         } else if (orden.getEstado() == EstadoOrden.CONFIRMADA) {
             // Caso 3: Orden ya pagada. Pasa a ANULADO en espera de que Admin apruebe reembolso.
@@ -351,6 +447,93 @@ public class OrdenService {
             servicioEnvio.validarDisponibilidad(datos.formaPagoEnvio());
         }
 
+        anularTransaccionesQPayProPendientes(orden.getId());
+
+        if (promocionMedioPagoService != null
+                && orden.getItems() != null
+                && !orden.getItems().isEmpty()
+                && orden.getItems().stream().allMatch(i -> i.getPrecioPreMedioPago() != null)) {
+
+            String promoPagoAnterior = orden.getPromocionPagoNombre();
+            boolean tieneCuponMonetario = orden.getDescuentoCarrito() != null
+                    && orden.getDescuentoCarrito().compareTo(BigDecimal.ZERO) > 0;
+
+            List<PromocionMedioPagoService.LineaPreMedioPago> lineasPrePago = orden.getItems().stream()
+                    .map(i -> {
+                        BigDecimal orig = i.getPrecioOriginal() != null ? i.getPrecioOriginal() : i.getPrecioPreMedioPago();
+                        BigDecimal pre = i.getPrecioPreMedioPago();
+                        boolean teniaOfertaOPack = !tieneCuponMonetario && pre.compareTo(orig) < 0;
+                        return new PromocionMedioPagoService.LineaPreMedioPago(
+                                i.getProducto(),
+                                i.getCantidad(),
+                                orig,
+                                pre,
+                                teniaOfertaOPack,
+                                limpiarEtiquetaMedioPagoAnterior(i.getEtiquetaPromocion(), promoPagoAnterior)
+                        );
+                    })
+                    .toList();
+
+            PromocionMedioPagoService.ResultadoEtapa4 resEtapa4 =
+                    promocionMedioPagoService.evaluarEtapa4(
+                            datos.metodoPagoCodigo(), tieneCuponMonetario, lineasPrePago);
+
+            List<OrdenItem> nuevosItems = new ArrayList<>();
+            BigDecimal nuevoSubtotal = BigDecimal.ZERO;
+            for (ProrrateadorDescuentoCalculator.LineaProrrateada lp : resEtapa4.lineas()) {
+                BigDecimal precioUnitario = normalizarMonto(lp.precioUnitarioFinal());
+                BigDecimal precioBase     = normalizarMonto(ivaCalculator.extraerPrecioBase(precioUnitario));
+                BigDecimal ivaUnitario    = normalizarMonto(ivaCalculator.extraerIva(precioUnitario));
+
+                OrdenItem nuevoItem = new OrdenItem(
+                        orden,
+                        lp.producto(),
+                        lp.cantidad(),
+                        normalizarMonto(lp.precioOriginalUnitario()),
+                        normalizarMonto(lp.precioPreEtapaUnitario()),
+                        normalizarMonto(lp.descuentoTotalUnitario()),
+                        lp.etiquetaPromocion(),
+                        precioUnitario,
+                        precioBase,
+                        ivaUnitario
+                );
+                nuevosItems.add(nuevoItem);
+                nuevoSubtotal = nuevoSubtotal.add(nuevoItem.getSubtotal());
+            }
+
+            nuevoSubtotal = normalizarMonto(nuevoSubtotal);
+            boolean incluyeExpress = orden.getCupon() != null && orden.getCupon().isIncluyeEnvioExpress();
+            BigDecimal nuevoCostoEnvio = servicioEnvio != null
+                    ? normalizarMonto(envioCalculator.calcularCostoEnvio(
+                            nuevoSubtotal,
+                            servicioEnvio,
+                            datos.formaPagoEnvio(),
+                            orden.isEnvioGratisPromocional(),
+                            incluyeExpress))
+                    : normalizarMonto(orden.getCostoEnvio());
+
+            BigDecimal ivaProductos = normalizarMonto(ivaCalculator.calcularIvaTotal(nuevoSubtotal));
+            BigDecimal ivaEnvio = normalizarMonto(ivaCalculator.extraerIva(nuevoCostoEnvio));
+            BigDecimal nuevoIvaTotal = normalizarMonto(ivaProductos.add(ivaEnvio));
+
+            itemRepositorio.deleteAll(orden.getItems());
+            orden.getItems().clear();
+            itemRepositorio.saveAll(nuevosItems);
+            orden.getItems().addAll(nuevosItems);
+
+            orden.recalcularPorCambioMetodoPago(
+                    datos.metodoPagoCodigo(),
+                    datos.formaPagoEnvio(),
+                    nuevoSubtotal,
+                    normalizarMonto(resEtapa4.descuentoMedioPago()),
+                    resEtapa4.promocionPagoNombre(),
+                    nuevoCostoEnvio,
+                    nuevoIvaTotal
+            );
+            ordenRepositorio.save(orden);
+            return new DatosRespuestaOrden(orden);
+        }
+
         BigDecimal subtotal = normalizarMonto(orden.getSubtotal());
         BigDecimal nuevoCostoEnvio = servicioEnvio != null
                 ? normalizarMonto(envioCalculator.calcularCostoEnvio(subtotal, servicioEnvio, datos.formaPagoEnvio()))
@@ -379,6 +562,7 @@ public class OrdenService {
             if (orden.getEstado() == EstadoOrden.PENDIENTE) {
                 orden.cancelar();
                 devolverStock(orden);
+                liberarCuponSiAplica(orden.getId());
                 anularTransaccionesQPayProPendientes(orden.getId());
             } else {
                 throw new com.jeplabs.ecommerce.infra.exceptions.EstadoInvalidoException(orden.getEstado().name(), "CANCELADA");
@@ -398,6 +582,7 @@ public class OrdenService {
         Orden orden = buscarOrden(ordenId);
         orden.cambiarEstado(EstadoOrden.REEMBOLSADO);
         devolverStock(orden); // Ahora sí devolvemos el stock al inventario
+        liberarCuponSiAplica(orden.getId());
         ordenRepositorio.save(orden);
     }
 
@@ -407,8 +592,29 @@ public class OrdenService {
         Orden orden = buscarOrden(ordenId); // Buscamos la orden fresca con la sesión activa
         orden.cancelar();        // PENDIENTE -> CANCELADA
         devolverStock(orden);    // Devuelve los productos al inventario
+        liberarCuponSiAplica(orden.getId());
         anularTransaccionesQPayProPendientes(orden.getId());
         ordenRepositorio.save(orden);
+    }
+
+    private void liberarCuponSiAplica(Long ordenId) {
+        if (cuponService != null) {
+            cuponService.liberarRedencionesPorOrden(ordenId);
+        }
+    }
+
+    private static String limpiarEtiquetaMedioPagoAnterior(String etiquetaActual, String promoPagoAnterior) {
+        if (etiquetaActual == null || promoPagoAnterior == null || promoPagoAnterior.isBlank()) {
+            return etiquetaActual;
+        }
+        String sufijo = " + " + promoPagoAnterior;
+        if (etiquetaActual.endsWith(sufijo)) {
+            return etiquetaActual.substring(0, etiquetaActual.length() - sufijo.length());
+        }
+        if (etiquetaActual.equals(promoPagoAnterior)) {
+            return null;
+        }
+        return etiquetaActual;
     }
 
     private void anularTransaccionesQPayProPendientes(Long ordenId) {

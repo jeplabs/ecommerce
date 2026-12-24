@@ -32,7 +32,7 @@ public class PromocionService {
 
     @Transactional(readOnly = true)
     public List<DatosRespuestaPromocion> listarVigentes() {
-        LocalDateTime ahora = LocalDateTime.now();
+        LocalDateTime ahora = ahoraActual();
         return promocionRepositorio.findVigentes(ahora)
                 .stream()
                 .map(p -> new DatosRespuestaPromocion(p, ahora))
@@ -41,7 +41,7 @@ public class PromocionService {
 
     @Transactional(readOnly = true)
     public List<DatosRespuestaPromocion> listarAdmin(EstadoVigenciaPromocion estado) {
-        LocalDateTime ahora = LocalDateTime.now();
+        LocalDateTime ahora = ahoraActual();
         return promocionRepositorio.findAllByOrderByFechaInicioDescIdDesc()
                 .stream()
                 .filter(p -> estado == null || p.obtenerEstadoVigencia(ahora) == estado)
@@ -51,7 +51,7 @@ public class PromocionService {
 
     @Transactional(readOnly = true)
     public DatosRespuestaPromocion buscarPorId(Long id) {
-        return new DatosRespuestaPromocion(buscarPromocion(id), LocalDateTime.now());
+        return new DatosRespuestaPromocion(buscarPromocion(id), ahoraActual());
     }
 
     @Transactional
@@ -99,7 +99,17 @@ public class PromocionService {
 
     @Transactional(readOnly = true)
     public ContextoPromocionesVigentes prepararContextoVigentes() {
-        return prepararContextoVigentes(LocalDateTime.now());
+        return prepararContextoVigentes(ahoraActual());
+    }
+
+    public LocalDateTime ahoraActual() {
+        if (monedaConfig != null) {
+            LocalDateTime ahoraPais = monedaConfig.ahoraPais();
+            if (ahoraPais != null) {
+                return ahoraPais;
+            }
+        }
+        return LocalDateTime.now();
     }
 
     @Transactional(readOnly = true)
