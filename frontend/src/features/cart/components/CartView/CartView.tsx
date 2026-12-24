@@ -10,6 +10,8 @@ import { Link } from 'react-router-dom';
 import styles from './CartView.module.css';
 
 import CartExpirationBanner from '../CartExpirationBanner/CartExpirationBanner';
+import FreeShippingProgress from '../FreeShippingProgress/FreeShippingProgress';
+import CartCouponSection from '../CartCouponSection/CartCouponSection';
 import { formatCurrency } from '@/utils/format';
 
 type CartViewProps = {
@@ -17,8 +19,27 @@ type CartViewProps = {
 };
 
 export default function CartView({ onProceedToCheckout }: CartViewProps) {
-    const { items, cartTotal, loading, updateQuantity, removeFromCart, clearCart, isEmpty } =
-        useCart();
+    const {
+        items,
+        cartTotal,
+        subtotalSinDescuentos = cartTotal,
+        descuentoCatalogo = 0,
+        descuentoPacks = 0,
+        packsAplicados = [],
+        beneficioAplicado = null,
+        descuentoCupon = 0,
+        tieneEnvioGratisPromocional = false,
+        motivoEnvioGratis = null,
+        montoFaltanteEnvioGratis = null,
+        loading,
+        couponLoading = false,
+        updateQuantity,
+        removeFromCart,
+        clearCart,
+        applyCoupon,
+        removeCoupon,
+        isEmpty,
+    } = useCart();
     const { showSuccess, showError } = useToast();
 
     const handleQuantityChange = async (itemId: number, quantity: number) => {
@@ -50,13 +71,28 @@ export default function CartView({ onProceedToCheckout }: CartViewProps) {
 
     const totalDisplay = useMemo(() => {
         return formatCurrency(cartTotal);
-        // return cartTotal.toLocaleString('es-ES', { minimumFractionDigits: 2 });
     }, [cartTotal]);
+
+    const hasSavingsBreakdown =
+        descuentoCatalogo > 0 ||
+        descuentoPacks > 0 ||
+        descuentoCupon > 0 ||
+        packsAplicados.length > 0 ||
+        tieneEnvioGratisPromocional;
 
     return (
         <section className={styles.content}>
             <h1>Mi Carrito</h1>
             <CartExpirationBanner />
+
+            {!isEmpty && (
+                <FreeShippingProgress
+                    cartTotal={cartTotal}
+                    tieneEnvioGratisPromocional={tieneEnvioGratisPromocional}
+                    motivoEnvioGratis={motivoEnvioGratis}
+                    montoFaltanteEnvioGratis={montoFaltanteEnvioGratis}
+                />
+            )}
 
             {isEmpty ? (
                 <div className={styles.empty}>
@@ -179,9 +215,71 @@ export default function CartView({ onProceedToCheckout }: CartViewProps) {
                     </div>
 
                     <div className={styles.summary}>
-                        <div className={styles.summaryTotal}>
-                            <span>Total</span>
-                            <strong>{totalDisplay}</strong>
+                        <div className={styles.summaryLeft}>
+                            {applyCoupon && removeCoupon && (
+                                <CartCouponSection
+                                    beneficioAplicado={beneficioAplicado}
+                                    descuentoCupon={descuentoCupon}
+                                    loading={loading || couponLoading}
+                                    onApplyCoupon={applyCoupon}
+                                    onRemoveCoupon={removeCoupon}
+                                    onSuccessMessage={showSuccess}
+                                    onErrorMessage={showError}
+                                />
+                            )}
+
+                            {hasSavingsBreakdown && (
+                                <dl className={styles.breakdown}>
+                                    <div className={styles.breakdownRow}>
+                                        <dt>Subtotal</dt>
+                                        <dd>{formatCurrency(subtotalSinDescuentos)}</dd>
+                                    </div>
+                                    {descuentoCatalogo > 0 && (
+                                        <div className={clsx(styles.breakdownRow, styles.savingRow)}>
+                                            <dt>Descuento catálogo</dt>
+                                            <dd>−{formatCurrency(descuentoCatalogo)}</dd>
+                                        </div>
+                                    )}
+                                    {descuentoPacks > 0 && (
+                                        <div className={clsx(styles.breakdownRow, styles.savingRow)}>
+                                            <dt>
+                                                Ahorro en packs
+                                                {packsAplicados.length > 0 && (
+                                                    <span className={styles.packNames}>
+                                                        {' '}
+                                                        ({packsAplicados.map((p) => p.nombre).join(', ')})
+                                                    </span>
+                                                )}
+                                            </dt>
+                                            <dd>−{formatCurrency(descuentoPacks)}</dd>
+                                        </div>
+                                    )}
+                                    {descuentoCupon > 0 && (
+                                        <div className={clsx(styles.breakdownRow, styles.savingRow)}>
+                                            <dt>
+                                                {beneficioAplicado?.codigo
+                                                    ? `Cupón (${beneficioAplicado.codigo})`
+                                                    : beneficioAplicado?.nombre || 'Descuento adicional'}
+                                            </dt>
+                                            <dd>−{formatCurrency(descuentoCupon)}</dd>
+                                        </div>
+                                    )}
+                                    {tieneEnvioGratisPromocional && (
+                                        <div className={clsx(styles.breakdownRow, styles.savingRow)}>
+                                            <dt>
+                                                Envío promocional
+                                                {motivoEnvioGratis ? ` (${motivoEnvioGratis})` : ''}
+                                            </dt>
+                                            <dd>Gratis</dd>
+                                        </div>
+                                    )}
+                                </dl>
+                            )}
+
+                            <div className={styles.summaryTotal}>
+                                <span>Total</span>
+                                <strong>{totalDisplay}</strong>
+                            </div>
                         </div>
                         <div className={styles.summaryActions}>
                             <Button

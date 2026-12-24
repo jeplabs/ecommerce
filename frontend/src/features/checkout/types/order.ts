@@ -44,7 +44,7 @@ export const bankAccountApiSchema = z.object({
     ordenViualizacion: z.number().nullable().optional(),
 });
 
-/** {@code DatosRespuestaMetodoPago} — snapshot en la orden. */
+/** {@code DatosRespuestaMetodoPago} — snapshot en la orden y catálogo de medios de pago. */
 export const metodoPagoApiSchema = z.object({
     id: z.number().int().positive(),
     codigo: z.string(),
@@ -54,6 +54,10 @@ export const metodoPagoApiSchema = z.object({
     tipo: z.string(),
     ordenVisualizacion: z.number(),
     configuracion: z.json().nullable().optional(),
+    tienePromocionPago: z.boolean().optional(),
+    porcentajeDescuentoPago: moneySchema.nullable().optional(),
+    promocionPagoNombre: z.string().nullable().optional(),
+    montoMaximoDescuentoPago: moneySchema.nullable().optional(),
 });
 
 /** {@code DatosRespuestaDireccionOrden} — snapshot en la orden. */
@@ -80,6 +84,9 @@ export const orderItemApiSchema = z.object({
     precioBase: moneySchema,
     ivaUnitario: moneySchema,
     subtotal: moneySchema,
+    precioOriginal: moneySchema.nullable().optional(),
+    descuentoUnitario: moneySchema.nullable().optional(),
+    etiquetaPromocion: z.string().nullable().optional(),
 });
 
 /** {@code TipoMetodoPago}. */
@@ -105,6 +112,11 @@ export const orderApiSchema = z.object({
     iva: moneySchema,
     costoEnvio: moneySchema,
     notaEnvio: nullableStringSchema,
+    cuponCodigo: z.string().nullable().optional(),
+    descuentoCarrito: moneySchema.nullable().optional(),
+    descuentoMedioPago: moneySchema.nullable().optional(),
+    promocionPagoNombre: z.string().nullable().optional(),
+    envioGratisPromocional: z.boolean().optional(),
     total: moneySchema,
     notas: nullableStringSchema,
     creadoAt: localDateTimeSchema,

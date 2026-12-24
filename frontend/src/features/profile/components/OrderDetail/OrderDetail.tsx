@@ -76,9 +76,20 @@ export default function OrderDetail({ orden, onClose, onCancel, cancelling, titl
                                     {item.nombreProducto}
                                 </Link>
                                 <span className={styles.itemSku}>SKU: {item.sku}</span>
+                                {item.etiquetaPromocion && (
+                                    <span className={styles.promoTag}>
+                                        {item.etiquetaPromocion}
+                                    </span>
+                                )}
                             </div>
                             <div className={styles.itemQty}>
                                 <span>×{item.cantidad}</span>
+                                {item.precioOriginal != null &&
+                                    item.precioOriginal > item.precioUnitario && (
+                                        <span className={styles.struckPrice}>
+                                            {formatCurrency(item.precioOriginal * item.cantidad)}
+                                        </span>
+                                    )}
                                 <span>{formatCurrency(item.subtotal)}</span>
                             </div>
                         </li>
@@ -92,14 +103,34 @@ export default function OrderDetail({ orden, onClose, onCancel, cancelling, titl
                     <span>Subtotal productos</span>
                     <span>{formatCurrency(orden.subtotal)}</span>
                 </div>
+                {orden.descuentoCarrito != null && orden.descuentoCarrito > 0 && (
+                    <div className={clsx(styles.totalRow, styles.totalRowDiscount)}>
+                        <span>
+                            {orden.cuponCodigo
+                                ? `Descuento (Cupón ${orden.cuponCodigo})`
+                                : 'Descuento promocional'}
+                        </span>
+                        <span>−{formatCurrency(orden.descuentoCarrito)}</span>
+                    </div>
+                )}
+                {orden.descuentoMedioPago != null && orden.descuentoMedioPago > 0 && (
+                    <div className={clsx(styles.totalRow, styles.totalRowDiscount)}>
+                        <span>
+                            {orden.promocionPagoNombre || 'Descuento medio de pago'}
+                        </span>
+                        <span>−{formatCurrency(orden.descuentoMedioPago)}</span>
+                    </div>
+                )}
                 {orden.servicioEnvio != null && (
                     <div className={styles.totalRow}>
                         <span>Envío ({orden.servicioEnvio})</span>
                         <span>
                             {orden.formaPagoEnvio === 'CONTRA_ENTREGA' && orden.servicioEnvio
-                                ? `Contra entrega por ${(orden.servicioEnvio)}`
+                                ? `Contra entrega por ${orden.servicioEnvio}`
                                 : costoEnvio === 0
-                                  ? 'Gratis'
+                                  ? orden.envioGratisPromocional
+                                      ? 'Gratis (promocional)'
+                                      : 'Gratis'
                                   : formatCurrency(costoEnvio)}
                         </span>
                     </div>

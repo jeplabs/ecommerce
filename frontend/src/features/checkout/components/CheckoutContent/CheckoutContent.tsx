@@ -30,6 +30,7 @@ export default function CheckoutContent() {
         cartTotal,
         shippingCostInTotal,
         orderTotal,
+        checkoutPreview,
         selectedServicioCostos,
         cartLoading,
         isEmpty,
@@ -136,6 +137,7 @@ export default function CheckoutContent() {
                     shippingCostInTotal={shippingCostInTotal}
                     total={orderTotal}
                     servicioCostos={selectedServicioCostos}
+                    checkoutPreview={checkoutPreview}
                     isContraEntrega={isContraEntrega}
                     />
                 <div className={styles.nav}>

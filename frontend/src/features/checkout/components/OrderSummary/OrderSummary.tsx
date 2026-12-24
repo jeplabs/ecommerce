@@ -1,7 +1,7 @@
 import clsx from 'clsx';
 import { formatCurrency } from '@/utils/format';
 import { ProductImage } from '@/components/ui/ProductImage';
-import type { CartItemUiView } from '@/features/cart';
+import type { CartItemUiView, CheckoutPreviewApi } from '@/features/cart';
 import type { ShippingServiceCosts } from '../../types/shipping';
 import CheckoutReservationBanner from '../CheckoutReservationBanner/CheckoutReservationBanner';
 import styles from './OrderSummary.module.css';
@@ -12,6 +12,7 @@ type OrderSummaryProps = {
     shippingCostInTotal?: number;
     total?: number;
     servicioCostos?: ShippingServiceCosts | null;
+    checkoutPreview?: CheckoutPreviewApi | null;
     compact?: boolean;
     /** Oculta la lista de ítems (p. ej. paso 1 con revisión en la columna principal). */
     totalsOnly?: boolean;
@@ -25,14 +26,34 @@ export default function OrderSummary({
     shippingCostInTotal = 0,
     total,
     servicioCostos = null,
+    checkoutPreview = null,
     compact = false,
     totalsOnly = false,
     isContraEntrega = false,
 }: OrderSummaryProps) {
-    const displayTotal = total ?? subtotal + shippingCostInTotal;
+    const displayTotal = total ?? checkoutPreview?.totalPagar ?? subtotal + shippingCostInTotal;
     const { enLinea = 0 } = servicioCostos || {};
-    const shippingIsFree = shippingCostInTotal === 0 && !isContraEntrega;
+    const shippingIsFree =
+        !isContraEntrega &&
+        (shippingCostInTotal === 0 ||
+            Boolean(checkoutPreview?.envioGratisPromocional) ||
+            Boolean(checkoutPreview?.envioGratisAplicado));
     const showStruckListPrice = shippingIsFree && enLinea > 0;
+
+    const descuentoCatalogo = checkoutPreview?.descuentoCatalogo ?? 0;
+    const descuentoPacks = checkoutPreview?.descuentoPacks ?? 0;
+    const descuentoCupon = checkoutPreview?.descuentoCupon ?? 0;
+    const descuentoMedioPago = checkoutPreview?.descuentoMedioPago ?? 0;
+    const hasDiscounts =
+        descuentoCatalogo > 0 ||
+        descuentoPacks > 0 ||
+        descuentoCupon > 0 ||
+        descuentoMedioPago > 0;
+
+    const subtotalDisplay =
+        hasDiscounts && checkoutPreview
+            ? checkoutPreview.subtotalSinDescuentos
+            : subtotal;
 
     return (
         <aside className={clsx(styles.root, compact && styles.compact)}>
@@ -66,11 +87,58 @@ export default function OrderSummary({
             <dl className={styles.breakdown}>
                 <div className={styles.row}>
                     <dt>Subtotal productos</dt>
-                    <dd>{formatCurrency(subtotal)}</dd>
+                    <dd>{formatCurrency(subtotalDisplay)}</dd>
                 </div>
 
+                {descuentoCatalogo > 0 && (
+                    <div className={clsx(styles.row, styles.rowDiscount)}>
+                        <dt>Descuento catálogo</dt>
+                        <dd>−{formatCurrency(descuentoCatalogo)}</dd>
+                    </div>
+                )}
+
+                {descuentoPacks > 0 && (
+                    <div className={clsx(styles.row, styles.rowDiscount)}>
+                        <dt>Ahorro en packs</dt>
+                        <dd>−{formatCurrency(descuentoPacks)}</dd>
+                    </div>
+                )}
+
+                {descuentoCupon > 0 && (
+                    <div className={clsx(styles.row, styles.rowDiscount)}>
+                        <dt>
+                            {checkoutPreview?.beneficioCarrito?.codigo
+                                ? `Cupón (${checkoutPreview.beneficioCarrito.codigo})`
+                                : checkoutPreview?.beneficioCarrito?.nombre || 'Descuento adicional'}
+                        </dt>
+                        <dd>−{formatCurrency(descuentoCupon)}</dd>
+                    </div>
+                )}
+
+                {descuentoMedioPago > 0 && (
+                    <div className={clsx(styles.row, styles.rowDiscount)}>
+                        <dt>
+                            {checkoutPreview?.promocionPagoNombre
+                                ? checkoutPreview.promocionPagoNombre
+                                : 'Descuento medio de pago'}
+                            {checkoutPreview?.porcentajeDescuentoPago != null &&
+                                ` (−${checkoutPreview.porcentajeDescuentoPago}%)`}
+                        </dt>
+                        <dd>−{formatCurrency(descuentoMedioPago)}</dd>
+                    </div>
+                )}
+
                 <div className={clsx(styles.row, styles.rowEnvio)}>
-                    <dt>Envío</dt>
+                    <dt>
+                        Envío
+                        {checkoutPreview?.envioGratisPromocional &&
+                            checkoutPreview.motivoEnvioGratis &&
+                            !isContraEntrega && (
+                                <span className={styles.envioMode}>
+                                    {checkoutPreview.motivoEnvioGratis}
+                                </span>
+                            )}
+                    </dt>
                     <dd>
                         {isContraEntrega ? (
                             <span className={styles.contraEntregaNote}>

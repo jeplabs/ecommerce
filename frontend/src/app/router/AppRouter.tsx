@@ -214,7 +214,7 @@ export function AppRouter() {
                         }
                     />
                     <Route
-                        path="/admin/promociones"
+                        path="/admin/promociones/*"
                         element={
                             <PrivateRoute requiredRol="ROLE_ADMIN">
                                 <AdminPromotionsPage />

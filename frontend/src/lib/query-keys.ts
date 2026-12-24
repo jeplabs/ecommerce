@@ -56,6 +56,8 @@ export const queryKeys = {
     },
     cart: {
         all: ['cart'] as const,
+        checkoutPreview: (params: Record<string, unknown>) =>
+            [...queryKeys.cart.all, 'checkout-preview', params] as const,
     },
     favorites: {
         all: ['favorites'] as const,
@@ -78,5 +80,25 @@ export const queryKeys = {
         admin: (estado?: string) =>
             [...queryKeys.promotions.all, 'admin', estado ?? 'ALL'] as const,
         adminDetail: (id: number) => [...queryKeys.promotions.all, 'admin', id] as const,
+    },
+    packs: {
+        all: ['packs'] as const,
+        public: () => [...queryKeys.packs.all, 'public'] as const,
+        byProduct: (productoId: number) => [...queryKeys.packs.all, 'product', productoId] as const,
+        admin: (estado?: string) => [...queryKeys.packs.all, 'admin', estado ?? 'ALL'] as const,
+        adminDetail: (id: number) => [...queryKeys.packs.all, 'admin', id] as const,
+    },
+    coupons: {
+        all: ['coupons'] as const,
+        admin: (estado?: string) => [...queryKeys.coupons.all, 'admin', estado ?? 'ALL'] as const,
+        adminDetail: (id: number) => [...queryKeys.coupons.all, 'admin', id] as const,
+    },
+    paymentPromotions: {
+        all: ['payment-promotions'] as const,
+        public: () => [...queryKeys.paymentPromotions.all, 'public'] as const,
+        admin: (estado?: string) =>
+            [...queryKeys.paymentPromotions.all, 'admin', estado ?? 'ALL'] as const,
+        adminDetail: (id: number) =>
+            [...queryKeys.paymentPromotions.all, 'admin', id] as const,
     },
 };

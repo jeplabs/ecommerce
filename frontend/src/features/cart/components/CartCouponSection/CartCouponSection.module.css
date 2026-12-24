@@ -1,0 +1,170 @@
+.root {
+    display: flex;
+    flex-direction: column;
+    gap: 0.75rem;
+    width: 100%;
+}
+
+.benefitCard {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.75rem;
+    padding: 0.7rem 0.9rem;
+    border-radius: 10px;
+    background: rgba(16, 185, 129, 0.1);
+    border: 1px solid rgba(16, 185, 129, 0.28);
+    flex-wrap: wrap;
+}
+
+.benefitInfo {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 0.5rem;
+    font-size: 0.85rem;
+}
+
+.badgeCoupon,
+.badgeAuto {
+    display: inline-flex;
+    align-items: center;
+    padding: 0.15rem 0.5rem;
+    border-radius: 999px;
+    font-size: 0.72rem;
+    font-weight: 700;
+    letter-spacing: 0.03em;
+    text-transform: uppercase;
+}
+
+.badgeCoupon {
+    background: rgba(59, 130, 246, 0.2);
+    color: #93c5fd;
+    border: 1px solid rgba(59, 130, 246, 0.35);
+}
+
+.badgeAuto {
+    background: rgba(16, 185, 129, 0.2);
+    color: #6ee7b7;
+    border: 1px solid rgba(16, 185, 129, 0.35);
+}
+
+.benefitName {
+    color: #f8fafc;
+    font-weight: 600;
+}
+
+.benefitValue {
+    color: #4ade80;
+    font-weight: 700;
+}
+
+.removeBtn {
+    background: transparent;
+    border: 1px solid rgba(239, 68, 68, 0.35);
+    color: #fca5a5;
+    border-radius: 6px;
+    padding: 0.3rem 0.65rem;
+    font-size: 0.78rem;
+    font-weight: 600;
+    cursor: pointer;
+    transition: background 0.15s ease, color 0.15s ease;
+}
+
+.removeBtn:hover:not(:disabled) {
+    background: rgba(239, 68, 68, 0.16);
+    color: #fecaca;
+}
+
+.removeBtn:disabled {
+    opacity: 0.5;
+    cursor: not-allowed;
+}
+
+.details {
+    border: 1px solid rgba(255, 255, 255, 0.08);
+    border-radius: 10px;
+    background: rgba(255, 255, 255, 0.02);
+    padding: 0.65rem 0.9rem;
+}
+
+.summary {
+    list-style: none;
+    display: flex;
+    align-items: center;
+    gap: 0.45rem;
+    cursor: pointer;
+    font-size: 0.88rem;
+    font-weight: 600;
+    color: #cbd5e1;
+    user-select: none;
+}
+
+.summary::-webkit-details-marker {
+    display: none;
+}
+
+.summary::before {
+    content: '▸';
+    display: inline-block;
+    font-size: 0.85rem;
+    color: #94a3b8;
+    transition: transform 0.2s ease;
+}
+
+.details[open] > .summary::before {
+    transform: rotate(90deg);
+}
+
+.form {
+    display: flex;
+    gap: 0.6rem;
+    margin-top: 0.75rem;
+    align-items: stretch;
+}
+
+.input {
+    flex: 1;
+    min-width: 0;
+    padding: 0.55rem 0.8rem;
+    border-radius: 8px;
+    border: 1px solid rgba(255, 255, 255, 0.14);
+    background: rgba(15, 23, 42, 0.65);
+    color: #f8fafc;
+    font-size: 0.9rem;
+    text-transform: uppercase;
+}
+
+.input::placeholder {
+    text-transform: none;
+    color: #64748b;
+}
+
+.input:focus {
+    outline: 2px solid #3b82f6;
+    outline-offset: 1px;
+}
+
+.error {
+    margin: 0.5rem 0 0;
+    font-size: 0.82rem;
+    color: #fca5a5;
+}
+
+.srOnly {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    padding: 0;
+    margin: -1px;
+    overflow: hidden;
+    clip: rect(0, 0, 0, 0);
+    white-space: nowrap;
+    border: 0;
+}
+
+@media (max-width: 480px) {
+    .form {
+        flex-direction: column;
+    }
+}

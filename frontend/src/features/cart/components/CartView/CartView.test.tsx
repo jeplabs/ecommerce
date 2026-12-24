@@ -7,10 +7,12 @@ import CartView from './CartView';
 const mockUpdateQuantity = vi.fn();
 const mockRemoveFromCart = vi.fn();
 const mockClearCart = vi.fn();
+const mockApplyCoupon = vi.fn();
+const mockRemoveCoupon = vi.fn();
 const mockShowSuccess = vi.fn();
 const mockShowError = vi.fn();
 
-let mockCartState = {
+let mockCartState: Record<string, unknown> = {
     items: [
         {
             id: 1,
@@ -29,9 +31,12 @@ let mockCartState = {
     cartTotal: 2400,
     isEmpty: false,
     loading: false,
+    couponLoading: false,
     updateQuantity: mockUpdateQuantity,
     removeFromCart: mockRemoveFromCart,
     clearCart: mockClearCart,
+    applyCoupon: mockApplyCoupon,
+    removeCoupon: mockRemoveCoupon,
     expiracion: null,
     segundosRestantes: null,
 };
@@ -69,9 +74,12 @@ describe('CartView', () => {
             cartTotal: 2400,
             isEmpty: false,
             loading: false,
+            couponLoading: false,
             updateQuantity: mockUpdateQuantity,
             removeFromCart: mockRemoveFromCart,
             clearCart: mockClearCart,
+            applyCoupon: mockApplyCoupon,
+            removeCoupon: mockRemoveCoupon,
             expiracion: null,
             segundosRestantes: null,
         };
@@ -163,5 +171,59 @@ describe('CartView', () => {
 
         await user.click(screen.getByRole('button', { name: 'Vaciar carrito' }));
         await waitFor(() => expect(mockShowError).toHaveBeenCalledWith('No se pudo limpiar'));
+    });
+
+    it('muestra barra de envío gratis, desglose de ahorros y permite aplicar o quitar cupón', async () => {
+        const user = userEvent.setup();
+        mockApplyCoupon.mockResolvedValue({ success: true });
+        mockRemoveCoupon.mockResolvedValue({ success: true });
+
+        mockCartState = {
+            ...mockCartState,
+            subtotalSinDescuentos: 2600,
+            descuentoCatalogo: 100,
+            descuentoPacks: 50,
+            packsAplicados: [
+                { packId: 501, nombre: 'Pack Gamer', combosAplicados: 1, montoAhorro: 50 },
+            ],
+            beneficioAplicado: {
+                cuponId: 701,
+                codigo: 'BIENVENIDO10',
+                nombre: '10% Bienvenida',
+                automatico: false,
+                tipoBeneficio: 'PORCENTAJE',
+                valor: 10,
+                montoDescuento: 50,
+                otorgaEnvioGratis: false,
+                incluyeEnvioExpress: false,
+            },
+            descuentoCupon: 50,
+            tieneEnvioGratisPromocional: false,
+            montoFaltanteEnvioGratis: 600,
+            cartTotal: 2400,
+        };
+
+        render(
+            <MemoryRouter>
+                <CartView onProceedToCheckout={vi.fn()} />
+            </MemoryRouter>
+        );
+
+        expect(screen.getByRole('progressbar', { name: 'Progreso para envío gratis' })).toBeInTheDocument();
+        expect(screen.getByText(/Te faltan/i)).toBeInTheDocument();
+        expect(screen.getByText(/Descuento catálogo/i)).toBeInTheDocument();
+        expect(screen.getByText(/Ahorro en packs/i)).toBeInTheDocument();
+        expect(screen.getByText(/Pack Gamer/i)).toBeInTheDocument();
+        expect(screen.getByText('10% Bienvenida')).toBeInTheDocument();
+
+        // Quitar cupón manual
+        await user.click(screen.getByRole('button', { name: 'Quitar cupón aplicado' }));
+        await waitFor(() => expect(mockRemoveCoupon).toHaveBeenCalledTimes(1));
+
+        // Abrir disclosure y aplicar otro cupón
+        await user.click(screen.getByText(/Cambiar código de descuento/i));
+        await user.type(screen.getByLabelText('Código de descuento'), 'verano15');
+        await user.click(screen.getByRole('button', { name: 'Aplicar' }));
+        await waitFor(() => expect(mockApplyCoupon).toHaveBeenCalledWith('VERANO15'));
     });
 });

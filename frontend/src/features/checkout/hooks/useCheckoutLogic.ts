@@ -1,7 +1,11 @@
 import { useState, useEffect, useCallback, useMemo, useRef } from 'react';
+import { keepPreviousData, useQuery } from '@tanstack/react-query';
 import { useNavigate } from 'react-router-dom';
-import { addressApi, type AddressApi } from '@/features/profile';import { useConfig } from '@/app/providers';
+import { addressApi, type AddressApi } from '@/features/profile';
+import { useConfig } from '@/app/providers';
 import { branchApi, type BranchApi } from '@/features/branches';
+import { cartApi, type CartItemUiView } from '@/features/cart';
+import { paymentPromotionsApi } from '@/features/promotions';
 import { orderApi } from '../api';
 import { FORMA_PAGO_ENVIO } from '../lib';
 import type { OrderApi } from '../types';
@@ -29,7 +33,7 @@ import {
 
 } from '../lib/qpaypro-pending-order';
 import { redirectUnauthorized } from '@/lib/http-session';
-import { ApiError } from '@/lib';
+import { ApiError, queryKeys } from '@/lib';
 import {
     isPickupService,
     isExpressService,
@@ -38,11 +42,33 @@ import {
     getServicioCostos,
 } from '../lib';
 import { useEnvioOpcionesContext } from '@/app/providers/useEnvioOpcionesContext';
-import type { CartItemUiView } from '@/features/cart';
 import {
     CHECKOUT_STEPS,
     CHECKOUT_FLOW_LAST_INDEX,
 } from '../lib/checkoutSteps';
+
+function mapPaymentMethodToCode(paymentMethod: PaymentMethod):
+    | 'TRANSFERENCIA'
+    | 'CONTRA_ENTREGA'
+    | 'WEBPAY'
+    | 'QPAYPRO'
+    | 'MERCADO_PAGO'
+    | 'STRIPE' {
+    switch (paymentMethod) {
+        case PAYMENT_METHODS.BANK_TRANSFER:
+            return 'TRANSFERENCIA';
+        case PAYMENT_METHODS.CONTRA_ENTREGA:
+            return 'CONTRA_ENTREGA';
+        case PAYMENT_METHODS.WEBPAY:
+            return 'WEBPAY';
+        case PAYMENT_METHODS.QPAYPRO:
+            return 'QPAYPRO';
+        case PAYMENT_METHODS.MERCADOPAGO:
+            return 'MERCADO_PAGO';
+        default:
+            return 'STRIPE';
+    }
+}
 
 export const WEBPAY_POLL_BACKOFF_MS = [2000, 5000, 15000, 30000];
 export const WEBPAY_POLL_TIMEOUT_MS = 5 * 60 * 1000;
@@ -308,20 +334,62 @@ export function useCheckoutLogic({
         [envioOpciones, selectedServicio, formaPagoEnvio]
     );
 
-    const shippingCostInTotal = useMemo(
-        () =>
-            resolveShippingCostInTotal(
-                envioOpciones ?? { envioGratis: false },
-                selectedServicio,
-                formaPagoEnvio
-            ),
-        [envioOpciones, selectedServicio, formaPagoEnvio]
+    const activeMetodoPagoCodigo = isPaymentStep
+        ? mapPaymentMethodToCode(paymentMethod)
+        : undefined;
+
+    const previewParams = useMemo(
+        () => ({
+            metodoPagoCodigo: activeMetodoPagoCodigo,
+            servicioEnvioId: selectedServicioEnvioId,
+            formaPagoEnvio,
+        }),
+        [activeMetodoPagoCodigo, selectedServicioEnvioId, formaPagoEnvio]
     );
 
-    const orderTotal = useMemo(
-        () => (pendingOrder ? pendingOrder.total : cartTotal + shippingCostInTotal),
-        [pendingOrder, cartTotal, shippingCostInTotal]
-    );
+    const checkoutPreviewQuery = useQuery({
+        queryKey: queryKeys.cart.checkoutPreview(previewParams),
+        queryFn: () => cartApi.previewCheckout(previewParams),
+        enabled: !isEmpty && !pendingOrder && !checkoutCompleted && !showExpiredModal,
+        placeholderData: keepPreviousData,
+    });
+
+    const paymentPromotionsQuery = useQuery({
+        queryKey: queryKeys.paymentPromotions.public(),
+        queryFn: () => paymentPromotionsApi.listarVigentes(),
+        staleTime: 5 * 60_000,
+    });
+
+    const checkoutPreview = checkoutPreviewQuery.data ?? null;
+    const checkoutPreviewLoading = checkoutPreviewQuery.isFetching;
+    const paymentPromotions = paymentPromotionsQuery.data ?? [];
+
+    const shippingCostInTotal = useMemo(() => {
+        if (formaPagoEnvio === FORMA_PAGO_ENVIO.CONTRA_ENTREGA) {
+            return 0;
+        }
+        if (checkoutPreview?.envioGratisPromocional || checkoutPreview?.envioGratisAplicado) {
+            return 0;
+        }
+        if (checkoutPreview && selectedServicioEnvioId != null) {
+            return checkoutPreview.costoEnvio;
+        }
+        return resolveShippingCostInTotal(
+            envioOpciones ?? { envioGratis: false },
+            selectedServicio,
+            formaPagoEnvio
+        );
+    }, [checkoutPreview, selectedServicioEnvioId, envioOpciones, selectedServicio, formaPagoEnvio]);
+
+    const orderTotal = useMemo(() => {
+        if (pendingOrder) {
+            return pendingOrder.total;
+        }
+        if (checkoutPreview) {
+            return checkoutPreview.totalPagar;
+        }
+        return cartTotal + shippingCostInTotal;
+    }, [pendingOrder, checkoutPreview, cartTotal, shippingCostInTotal]);
 
     const canContinueShipping =
         !isEmpty &&
@@ -419,18 +487,7 @@ export function useCheckoutLogic({
                 setPaymentResult(null);
             }
 
-            const metodoPagoCodigo =
-                paymentMethod === PAYMENT_METHODS.BANK_TRANSFER
-                    ? 'TRANSFERENCIA'
-                    : paymentMethod === PAYMENT_METHODS.CONTRA_ENTREGA
-                    ? 'CONTRA_ENTREGA'
-                    : paymentMethod === PAYMENT_METHODS.WEBPAY
-                    ? 'WEBPAY'
-                    : paymentMethod === PAYMENT_METHODS.QPAYPRO
-                    ? 'QPAYPRO'
-                    : paymentMethod === PAYMENT_METHODS.MERCADOPAGO
-                    ? 'MERCADO_PAGO'
-                    : 'STRIPE';
+            const metodoPagoCodigo = mapPaymentMethodToCode(paymentMethod);
 
             let orden: OrderApi;
 
@@ -678,6 +735,9 @@ export function useCheckoutLogic({
         shippingCostDisplay,
         shippingCostInTotal,
         orderTotal,
+        checkoutPreview,
+        checkoutPreviewLoading,
+        paymentPromotions,
         formaPagoEnvio,
         FORMA_PAGO_ENVIO,
         paymentMethod,

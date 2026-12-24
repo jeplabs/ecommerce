@@ -39,6 +39,37 @@
     gap: 0.15rem;
 }
 
+.methodTitleRow {
+    display: flex;
+    align-items: center;
+    gap: 0.45rem;
+    flex-wrap: wrap;
+}
+
+.promoPill {
+    display: inline-flex;
+    align-items: center;
+    padding: 0.1rem 0.45rem;
+    border-radius: 999px;
+    font-size: 0.72rem;
+    font-weight: 700;
+    background: rgba(34, 197, 94, 0.18);
+    border: 1px solid rgba(34, 197, 94, 0.4);
+    color: #4ade80;
+    line-height: 1.2;
+}
+
+.activePromoBanner {
+    margin: 0.75rem 0 0;
+    padding: 0.65rem 0.9rem;
+    border-radius: 10px;
+    background: rgba(34, 197, 94, 0.12);
+    border: 1px solid rgba(34, 197, 94, 0.3);
+    color: #86efac;
+    font-size: 0.84rem;
+    font-weight: 600;
+}
+
 .methodInfo strong {
     font-size: 0.92rem;
 }

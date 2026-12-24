@@ -1,5 +1,8 @@
-import { useCart } from '@/app/providers';
+import { useLocation, useNavigate } from 'react-router-dom';
+import { useAuth, useCart } from '@/app/providers';
+import { useToast } from '@/stores';
 import { useCategorias } from '@/features/catalog';
+import { PacksSection, useProductPacks, type PackApi } from '@/features/promotions';
 import Breadcrumbs from '@/components/ui/Breadcrumbs/Breadcrumbs';
 import { Button } from '@/components/ui/Button';
 import { formatCurrency } from '@/utils/format';
@@ -17,9 +20,29 @@ export type ProductDetailViewProps = {
 };
 
 export function ProductDetailView({ slug, onBackHome }: ProductDetailViewProps) {
+    const { isAuthenticated, userRol } = useAuth();
     const { arbolCategorias } = useCategorias();
-    const { addToCart } = useCart();
+    const { addToCart, addPackToCart } = useCart();
+    const { showSuccess, showError } = useToast();
+    const navigate = useNavigate();
+    const location = useLocation();
     const { producto, loading } = useProductDetail(slug);
+    const { packs: productPacks } = useProductPacks(producto?.id);
+
+    const isAdmin = userRol === 'ROLE_ADMIN';
+
+    const handleAddPack = async (pack: PackApi) => {
+        if (!isAuthenticated) {
+            navigate('/login', { state: { from: location.pathname } });
+            return;
+        }
+        const result = await addPackToCart(pack.id, 1);
+        if (result.success) {
+            showSuccess(`${pack.nombre} agregado al carrito`);
+        } else {
+            showError(result.error || 'No se pudo agregar el pack al carrito');
+        }
+    };
 
     if (loading && !producto) {
         return <div className={styles.loadingContainer}>Cargando producto...</div>;
@@ -87,6 +110,14 @@ export function ProductDetailView({ slug, onBackHome }: ProductDetailViewProps) 
                     onAddToCart={addToCart}
                 />
             </div>
+            <PacksSection
+                title="Ahorra comprando en Pack"
+                subtitle="Lleva este producto junto a sus complementos con descuento automático."
+                packs={productPacks}
+                onAddPack={isAdmin ? undefined : handleAddPack}
+                layout="horizontal"
+                embedded
+            />
             <ProductTabs producto={producto} />
         </div>
     );

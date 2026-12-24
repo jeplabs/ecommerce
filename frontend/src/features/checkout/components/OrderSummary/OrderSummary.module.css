@@ -98,6 +98,11 @@
     font-weight: 600;
 }
 
+.rowDiscount dt,
+.rowDiscount dd {
+    color: #4ade80;
+}
+
 .rowEnvio dt {
     display: flex;
     flex-direction: column;

@@ -20,6 +20,8 @@ export const shippingServiceApiSchema = z.object({
 /** {@code DatosRespuestaOpcionesEnvio}. */
 export const shippingOptionsApiSchema = z.object({
     envioGratis: z.boolean(),
+    envioGratisPromocional: z.boolean().optional(),
+    motivoEnvioGratis: z.string().nullable().optional(),
     costoEnvio: moneySchema.nullable().optional(),
     montoMinimoGratis: moneySchema.nullable().optional(),
     servicios: z.array(shippingServiceApiSchema).default([]),

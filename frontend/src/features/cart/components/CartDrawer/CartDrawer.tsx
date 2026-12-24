@@ -10,6 +10,7 @@ import { useState, useEffect } from 'react';
 import styles from './CartDrawer.module.css';
 
 import CartExpirationBanner from '../CartExpirationBanner/CartExpirationBanner';
+import FreeShippingProgress from '../FreeShippingProgress/FreeShippingProgress';
 import { formatCurrency } from '@/utils/format';
 
 type CartDrawerProps = {
@@ -25,11 +26,20 @@ export default function CartDrawer({ isOpen, onClose }: CartDrawerProps) {
     const {
         items,
         cartTotal,
+        descuentoCatalogo = 0,
+        descuentoPacks = 0,
+        descuentoCupon = 0,
+        beneficioAplicado = null,
+        tieneEnvioGratisPromocional = false,
+        motivoEnvioGratis = null,
+        montoFaltanteEnvioGratis = null,
         isEmpty,
         loading,
         updateQuantity,
         removeFromCart,
     } = useCart();
+
+    const totalAhorro = descuentoCatalogo + descuentoPacks + descuentoCupon;
 
     const [shouldRender, setShouldRender] = useState(isOpen);
     const [isVisible, setIsVisible] = useState(isOpen);
@@ -132,6 +142,15 @@ export default function CartDrawer({ isOpen, onClose }: CartDrawerProps) {
 
                 <div className={styles.body}>
                     <CartExpirationBanner />
+                    {!isEmpty && (
+                        <FreeShippingProgress
+                            cartTotal={cartTotal}
+                            tieneEnvioGratisPromocional={tieneEnvioGratisPromocional}
+                            motivoEnvioGratis={motivoEnvioGratis}
+                            montoFaltanteEnvioGratis={montoFaltanteEnvioGratis}
+                            compact
+                        />
+                    )}
                     {isEmpty ? (
                         <div className={styles.emptyState}>
                             <span className={clsx('material-symbols-outlined', styles.emptyIcon)}>
@@ -230,6 +249,22 @@ export default function CartDrawer({ isOpen, onClose }: CartDrawerProps) {
 
                 {!isEmpty && (
                     <div className={styles.footer}>
+                        {(totalAhorro > 0 || beneficioAplicado) && (
+                            <div className={styles.savingsRow}>
+                                {beneficioAplicado && (
+                                    <span className={styles.benefitTag}>
+                                        {beneficioAplicado.automatico
+                                            ? beneficioAplicado.nombre
+                                            : `Cupón ${beneficioAplicado.codigo ?? beneficioAplicado.nombre}`}
+                                    </span>
+                                )}
+                                {totalAhorro > 0 && (
+                                    <span className={styles.savingsValue}>
+                                        Ahorras {formatCurrency(totalAhorro)}
+                                    </span>
+                                )}
+                            </div>
+                        )}
                         <div className={styles.total}>
                             <span>Total</span>
                             <span className={styles.totalAmount}>

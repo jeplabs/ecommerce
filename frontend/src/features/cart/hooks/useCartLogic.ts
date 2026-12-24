@@ -4,7 +4,9 @@ import { cartApi } from '../api';
 import { mapCartApiToUiItems } from './mappers';
 import { useCartUiStore } from '../store/cart-ui-store';
 import type {
+    AppliedPackApi,
     CartActionResult,
+    CartBenefitApi,
     CartExpirationApi,
     ItemNoRestauradoApi,
     RestaurarCartResult,
@@ -13,7 +15,11 @@ import type {
 import type { ProductApi } from '@/features/catalog';
 import { useAuth } from '@/app/providers';
 import { useProducts } from '@/features/catalog';
+import { useToastStore } from '@/stores';
 import { ApiError, queryKeys } from '@/lib';
+
+const EMPTY_PACKS: AppliedPackApi[] = [];
+let lastDispatchedAvisoPromocion: string | null = null;
 
 function toErrorMessage(error: unknown): string {
     return error instanceof Error ? error.message : 'Error desconocido';
@@ -117,6 +123,7 @@ export function useCartLogic() {
     useEffect(() => {
         if (!isCustomerSession) {
             deadlineMsRef.current = null;
+            lastDispatchedAvisoPromocion = null;
             useCartUiStore.getState().setSegundosRestantes(null);
             setMutationError(null);
             setShowExpiredModal(false);
@@ -127,6 +134,23 @@ export function useCartLogic() {
             syncExpirationFromCart(cartData);
         }
     }, [isCustomerSession, cartData, syncExpirationFromCart]);
+
+    // Deduplicación global de avisos promocionales del backend (evita repetir toast en refetches o doble montaje)
+    useEffect(() => {
+        if (!isCustomerSession) {
+            lastDispatchedAvisoPromocion = null;
+            return;
+        }
+        const aviso = cartData?.avisoPromocion?.trim() || null;
+        if (!aviso) {
+            lastDispatchedAvisoPromocion = null;
+            return;
+        }
+        if (aviso !== lastDispatchedAvisoPromocion) {
+            lastDispatchedAvisoPromocion = aviso;
+            useToastStore.getState().showInfo(aviso);
+        }
+    }, [isCustomerSession, cartData?.avisoPromocion]);
 
     const items = useMemo(
         () => (cartData ? mapCartApiToUiItems(cartData, catalog) : []),
@@ -163,6 +187,8 @@ export function useCartLogic() {
             setMutationError(null);
             queryClient.setQueryData<CartApi | null>(queryKeys.cart.all, data);
             syncExpirationFromCart(data);
+            void queryClient.invalidateQueries({ queryKey: queryKeys.shipping.all });
+            void queryClient.invalidateQueries({ queryKey: ['cart', 'checkout-preview'] });
         },
         [queryClient, syncExpirationFromCart]
     );
@@ -173,15 +199,33 @@ export function useCartLogic() {
         onSuccess: applyCartMutationSuccess,
     });
 
+    const addPackMutation = useMutation({
+        mutationFn: ({ packId, cantidad }: { packId: number; cantidad: number }) =>
+            cartApi.addPackToCart(packId, cantidad),
+        onSuccess: applyCartMutationSuccess,
+    });
+
+    const applyCouponMutation = useMutation({
+        mutationFn: (codigo: string) => cartApi.applyCoupon(codigo),
+        onSuccess: applyCartMutationSuccess,
+    });
+
+    const removeCouponMutation = useMutation({
+        mutationFn: () => cartApi.removeCoupon(),
+        onSuccess: applyCartMutationSuccess,
+    });
+
     const removeMutation = useMutation({
         mutationFn: (itemId: number) => cartApi.removeItem(itemId),
         onMutate: async (itemId: number) => {
             await queryClient.cancelQueries({ queryKey: queryKeys.cart.all });
             const previousCart = queryClient.getQueryData<CartApi | null>(queryKeys.cart.all);
             if (previousCart) {
+                const filteredItems = previousCart.items.filter((item) => item.id !== itemId);
                 const updatedCart: CartApi = {
                     ...previousCart,
-                    items: previousCart.items.filter((item) => item.id !== itemId),
+                    items: filteredItems,
+                    total: filteredItems.reduce((acc, item) => acc + item.subtotal, 0),
                 };
                 queryClient.setQueryData<CartApi | null>(queryKeys.cart.all, updatedCart);
             }
@@ -299,6 +343,52 @@ export function useCartLogic() {
         }
     }, [restoreMutation]);
 
+    const addPackToCart = useCallback(
+        async (packId: number, cantidad = 1): Promise<CartActionResult> => {
+            if (userRol === 'ROLE_ADMIN') {
+                return {
+                    success: false,
+                    error: 'Las cuentas administrativas no tienen carrito de compras',
+                };
+            }
+            try {
+                await addPackMutation.mutateAsync({ packId, cantidad });
+                return { success: true };
+            } catch (err) {
+                const isExpired = handleExpirationError(err);
+                return { success: false, error: toErrorMessage(err), isExpired };
+            }
+        },
+        [userRol, addPackMutation, handleExpirationError]
+    );
+
+    const applyCoupon = useCallback(
+        async (codigo: string): Promise<CartActionResult> => {
+            const trimmed = codigo.trim();
+            if (!trimmed) {
+                return { success: false, error: 'Ingresa un código de cupón' };
+            }
+            try {
+                await applyCouponMutation.mutateAsync(trimmed);
+                return { success: true };
+            } catch (err) {
+                const isExpired = handleExpirationError(err);
+                return { success: false, error: toErrorMessage(err), isExpired };
+            }
+        },
+        [applyCouponMutation, handleExpirationError]
+    );
+
+    const removeCoupon = useCallback(async (): Promise<CartActionResult> => {
+        try {
+            await removeCouponMutation.mutateAsync();
+            return { success: true };
+        } catch (err) {
+            const isExpired = handleExpirationError(err);
+            return { success: false, error: toErrorMessage(err), isExpired };
+        }
+    }, [removeCouponMutation, handleExpirationError]);
+
     const { refetch } = cartQuery;
     const refreshCart = useCallback(async () => {
         if (!isCustomerSession) return;
@@ -307,13 +397,17 @@ export function useCartLogic() {
 
     const closeExpiredModal = useCallback(() => setShowExpiredModal(false), []);
 
+    const couponLoading = applyCouponMutation.isPending || removeCouponMutation.isPending;
+
     const isMutating =
         addMutation.isPending ||
+        addPackMutation.isPending ||
         removeMutation.isPending ||
         updateQuantityMutation.isPending ||
         clearMutation.isPending ||
         renewMutation.isPending ||
-        restoreMutation.isPending;
+        restoreMutation.isPending ||
+        couponLoading;
 
     const loading = (isCustomerSession && cartQuery.isLoading) || isMutating;
     const error = mutationError ?? (cartQuery.error ? toErrorMessage(cartQuery.error) : null);
@@ -322,25 +416,51 @@ export function useCartLogic() {
         () => items.reduce((acc, item) => acc + item.quantity, 0),
         [items]
     );
-    const cartTotal = useMemo(
+    const itemsSubtotal = useMemo(
         () => items.reduce((acc, item) => acc + item.price * item.quantity, 0),
         [items]
     );
+    const cartTotal = cartData != null ? cartData.total : itemsSubtotal;
     const isEmpty = items.length === 0;
+
+    const subtotalSinDescuentos = cartData?.subtotalSinDescuentos ?? itemsSubtotal;
+    const descuentoCatalogo = cartData?.descuentoCatalogo ?? 0;
+    const descuentoPacks = cartData?.descuentoPacks ?? 0;
+    const packsAplicados: AppliedPackApi[] = cartData?.packsAplicados ?? EMPTY_PACKS;
+    const beneficioAplicado: CartBenefitApi | null = cartData?.beneficioAplicado ?? null;
+    const descuentoCupon = cartData?.descuentoCupon ?? 0;
+    const tieneEnvioGratisPromocional = Boolean(cartData?.tieneEnvioGratisPromocional);
+    const motivoEnvioGratis = cartData?.motivoEnvioGratis ?? null;
+    const montoFaltanteEnvioGratis = cartData?.montoFaltanteEnvioGratis ?? null;
+    const avisoPromocion = cartData?.avisoPromocion ?? null;
 
     return useMemo(
         () => ({
             items,
             loading,
+            couponLoading,
             error,
             cartCount,
             cartTotal,
+            subtotalSinDescuentos,
+            descuentoCatalogo,
+            descuentoPacks,
+            packsAplicados,
+            beneficioAplicado,
+            descuentoCupon,
+            tieneEnvioGratisPromocional,
+            motivoEnvioGratis,
+            montoFaltanteEnvioGratis,
+            avisoPromocion,
             isEmpty,
             expiracion,
             showExpiredModal,
             closeExpiredModal,
             itemsNoRestaurados,
             addToCart,
+            addPackToCart,
+            applyCoupon,
+            removeCoupon,
             updateQuantity,
             removeFromCart,
             clearCart,
@@ -351,15 +471,29 @@ export function useCartLogic() {
         [
             items,
             loading,
+            couponLoading,
             error,
             cartCount,
             cartTotal,
+            subtotalSinDescuentos,
+            descuentoCatalogo,
+            descuentoPacks,
+            packsAplicados,
+            beneficioAplicado,
+            descuentoCupon,
+            tieneEnvioGratisPromocional,
+            motivoEnvioGratis,
+            montoFaltanteEnvioGratis,
+            avisoPromocion,
             isEmpty,
             expiracion,
             showExpiredModal,
             closeExpiredModal,
             itemsNoRestaurados,
             addToCart,
+            addPackToCart,
+            applyCoupon,
+            removeCoupon,
             updateQuantity,
             removeFromCart,
             clearCart,

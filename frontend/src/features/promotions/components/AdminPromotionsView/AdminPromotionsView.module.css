@@ -33,6 +33,37 @@
     color: var(--muted);
 }
 
+.sectionTabs {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.5rem;
+    border-bottom: 1px solid var(--border);
+    padding-bottom: 0.75rem;
+}
+
+.sectionTab {
+    padding: 0.55rem 1.05rem;
+    border-radius: 10px;
+    border: 1px solid var(--border);
+    background: var(--surface);
+    color: var(--muted);
+    font-size: 0.9rem;
+    font-weight: 600;
+    cursor: pointer;
+    transition: background 0.15s ease, color 0.15s ease, border-color 0.15s ease;
+}
+
+.sectionTab:hover {
+    color: var(--text);
+    border-color: var(--indigo);
+}
+
+.sectionTabActive {
+    background: rgba(99, 102, 241, 0.22);
+    border-color: var(--indigo);
+    color: var(--text);
+}
+
 .statsBar {
     display: flex;
     flex-wrap: wrap;

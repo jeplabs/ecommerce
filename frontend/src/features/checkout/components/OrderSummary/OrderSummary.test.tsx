@@ -88,4 +88,52 @@ describe('OrderSummary', () => {
 
         expect(screen.getByRole('img')).toHaveAttribute('src', '/images/product-placeholder.svg');
     });
+
+    it('muestra desglose promocional completo cuando llega checkoutPreview', () => {
+        render(
+            <OrderSummary
+                items={[mockCartItem]}
+                subtotal={150}
+                shippingCostInTotal={0}
+                total={142.5}
+                checkoutPreview={{
+                    subtotalSinDescuentos: 200,
+                    descuentoCatalogo: 20,
+                    descuentoPacks: 15,
+                    packsAplicados: [],
+                    beneficioCarrito: {
+                        cuponId: 701,
+                        codigo: 'BIENVENIDO10',
+                        nombre: '10% Bienvenida',
+                        automatico: false,
+                        tipoBeneficio: 'PORCENTAJE',
+                        valor: 10,
+                        montoDescuento: 15,
+                        otorgaEnvioGratis: true,
+                        incluyeEnvioExpress: false,
+                    },
+                    descuentoCupon: 15,
+                    metodoPagoCodigo: 'TRANSFERENCIA',
+                    promocionPagoNombre: '5% Transferencia',
+                    porcentajeDescuentoPago: 5,
+                    descuentoMedioPago: 7.5,
+                    subtotalNetoProductos: 142.5,
+                    costoEnvio: 0,
+                    envioGratisAplicado: true,
+                    envioGratisPromocional: true,
+                    motivoEnvioGratis: 'Cupón BIENVENIDO10',
+                    montoFaltanteEnvioGratis: 0,
+                    ivaTotal: 22.75,
+                    totalPagar: 142.5,
+                }}
+            />
+        );
+
+        expect(screen.getByText('Descuento catálogo')).toBeInTheDocument();
+        expect(screen.getByText('Ahorro en packs')).toBeInTheDocument();
+        expect(screen.getByText('Cupón (BIENVENIDO10)')).toBeInTheDocument();
+        expect(screen.getByText(/5% Transferencia/)).toBeInTheDocument();
+        expect(screen.getByText('Cupón BIENVENIDO10')).toBeInTheDocument();
+        expect(screen.getByText('Gratis')).toBeInTheDocument();
+    });
 });

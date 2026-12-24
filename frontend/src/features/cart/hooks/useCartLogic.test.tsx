@@ -348,4 +348,83 @@ describe('useCartLogic', () => {
             }
         });
     });
+
+    it('permite agregar pack, aplicar/quitar cupón y deduplica toast de avisoPromocion', async () => {
+        const { useToastStore, resetToastStore } = await import('@/stores');
+        resetToastStore();
+        seedCustomerSession();
+
+        const { result } = renderHook(() => useCartLogic(), { wrapper: createWrapper() });
+        await waitFor(() => expect(result.current.loading).toBe(false));
+
+        await act(async () => {
+            const packRes = await result.current.addPackToCart(1, 1);
+            expect(packRes.success).toBe(true);
+        });
+        await waitFor(() => expect(result.current.cartCount).toBeGreaterThan(0));
+
+        await act(async () => {
+            const couponRes = await result.current.applyCoupon('BIENVENIDO10');
+            expect(couponRes.success).toBe(true);
+        });
+        await waitFor(() => expect(result.current.beneficioAplicado?.codigo).toBe('BIENVENIDO10'));
+        expect(result.current.descuentoCupon).toBeGreaterThan(0);
+
+        // Simular que GET /api/carrito devuelve el mismo avisoPromocion en dos refetches consecutivos
+        server.use(
+            http.get(`${API_URL}/api/carrito`, () =>
+                HttpResponse.json({
+                    id: 1,
+                    estado: 'ACTIVO',
+                    expiraAt: '2026-12-31T23:59:59',
+                    items: [
+                        {
+                            id: 1,
+                            productoId: mockProduct.id,
+                            nombreProducto: mockProduct.nombre,
+                            skuProducto: mockProduct.sku,
+                            cantidad: 1,
+                            precioUnitario: mockProduct.precioVenta,
+                            subtotal: mockProduct.precioVenta,
+                        },
+                    ],
+                    avisoPromocion: 'Tu cupón fue reemplazado por un mejor beneficio automático',
+                    total: mockProduct.precioVenta,
+                    totalItems: 1,
+                })
+            )
+        );
+
+        await act(async () => {
+            await result.current.refreshCart();
+        });
+        await waitFor(() =>
+            expect(result.current.avisoPromocion).toBe(
+                'Tu cupón fue reemplazado por un mejor beneficio automático'
+            )
+        );
+        const toastsAfterFirst = useToastStore
+            .getState()
+            .toasts.filter(
+                (t) => t.message === 'Tu cupón fue reemplazado por un mejor beneficio automático'
+            );
+        expect(toastsAfterFirst).toHaveLength(1);
+
+        // Refetch con el mismo aviso no debe duplicar el toast
+        await act(async () => {
+            await result.current.refreshCart();
+        });
+        const toastsAfterSecond = useToastStore
+            .getState()
+            .toasts.filter(
+                (t) => t.message === 'Tu cupón fue reemplazado por un mejor beneficio automático'
+            );
+        expect(toastsAfterSecond).toHaveLength(1);
+
+        await act(async () => {
+            const removed = await result.current.removeCoupon();
+            expect(removed.success).toBe(true);
+        });
+        await waitFor(() => expect(result.current.beneficioAplicado).toBeNull());
+    });
 });

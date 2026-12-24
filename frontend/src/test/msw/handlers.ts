@@ -19,7 +19,42 @@ import {
     toggleDynamicPromotion,
     updateDynamicPromotion,
 } from './fixtures/promotions-registry';
-import type { CreatePromotionRequest, UpdatePromotionRequest } from '@/features/promotions';
+import type {
+    CreateCouponRequest,
+    CreatePackRequest,
+    CreatePaymentPromotionRequest,
+    CreatePromotionRequest,
+    UpdateCouponRequest,
+    UpdatePackRequest,
+    UpdatePaymentPromotionRequest,
+    UpdatePromotionRequest,
+} from '@/features/promotions';
+import {
+    buildDynamicCheckoutPreview,
+    createDynamicCoupon,
+    createDynamicPack,
+    createDynamicPaymentPromotion,
+    deleteDynamicCoupon,
+    deleteDynamicPack,
+    deleteDynamicPaymentPromotion,
+    findDynamicCouponByCode,
+    getDynamicAdminCoupons,
+    getDynamicAdminPacks,
+    getDynamicAdminPaymentPromotions,
+    getDynamicCouponById,
+    getDynamicPackById,
+    getDynamicPacksByProduct,
+    getDynamicPaymentPromotionById,
+    getDynamicPublicPacks,
+    getDynamicPublicPaymentPromotions,
+    setActiveCartCouponCode,
+    toggleDynamicCoupon,
+    toggleDynamicPack,
+    toggleDynamicPaymentPromotion,
+    updateDynamicCoupon,
+    updateDynamicPack,
+    updateDynamicPaymentPromotion,
+} from './fixtures/promotions-engine-registry';
 import {
     isEmailTaken,
     registerDynamicAuthUser,
@@ -1372,5 +1407,253 @@ export const handlers = [
             return HttpResponse.json({ error: 'Promoción no encontrada' }, { status: 404 });
         }
         return new HttpResponse(null, { status: 204 });
+    }),
+
+    // ==========================================
+    // PACKS PROMOCIONALES (2C)
+    // ==========================================
+    http.get(`${API_BASE}/api/packs`, () => {
+        return HttpResponse.json(getDynamicPublicPacks(), { status: 200 });
+    }),
+
+    http.get(`${API_BASE}/api/packs/producto/:productoId`, ({ params }) => {
+        return HttpResponse.json(getDynamicPacksByProduct(Number(params.productoId)), {
+            status: 200,
+        });
+    }),
+
+    http.get(`${API_BASE}/api/packs/admin`, ({ request }) => {
+        const url = new URL(request.url);
+        return HttpResponse.json(getDynamicAdminPacks(url.searchParams.get('estado')), {
+            status: 200,
+        });
+    }),
+
+    http.get(`${API_BASE}/api/packs/admin/:id`, ({ params }) => {
+        const pack = getDynamicPackById(Number(params.id));
+        if (!pack) {
+            return HttpResponse.json({ error: 'Pack no encontrado' }, { status: 404 });
+        }
+        return HttpResponse.json(pack, { status: 200 });
+    }),
+
+    http.post(`${API_BASE}/api/packs`, async ({ request }) => {
+        const body = (await request.json()) as CreatePackRequest;
+        return HttpResponse.json(createDynamicPack(body), { status: 201 });
+    }),
+
+    http.put(`${API_BASE}/api/packs/:id`, async ({ params, request }) => {
+        const body = (await request.json()) as UpdatePackRequest;
+        const updated = updateDynamicPack(Number(params.id), body);
+        if (!updated) {
+            return HttpResponse.json({ error: 'Pack no encontrado' }, { status: 404 });
+        }
+        return HttpResponse.json(updated, { status: 200 });
+    }),
+
+    http.patch(`${API_BASE}/api/packs/:id/estado`, ({ params }) => {
+        const updated = toggleDynamicPack(Number(params.id));
+        if (!updated) {
+            return HttpResponse.json({ error: 'Pack no encontrado' }, { status: 404 });
+        }
+        return HttpResponse.json(updated, { status: 200 });
+    }),
+
+    http.delete(`${API_BASE}/api/packs/:id`, ({ params }) => {
+        if (!deleteDynamicPack(Number(params.id))) {
+            return HttpResponse.json({ error: 'Pack no encontrado' }, { status: 404 });
+        }
+        return new HttpResponse(null, { status: 204 });
+    }),
+
+    // ==========================================
+    // CUPONES Y REGLAS AUTOMÁTICAS (3A / 3C / 4B)
+    // ==========================================
+    http.get(`${API_BASE}/api/cupones/admin`, ({ request }) => {
+        const url = new URL(request.url);
+        return HttpResponse.json(getDynamicAdminCoupons(url.searchParams.get('estado')), {
+            status: 200,
+        });
+    }),
+
+    http.get(`${API_BASE}/api/cupones/admin/:id`, ({ params }) => {
+        const coupon = getDynamicCouponById(Number(params.id));
+        if (!coupon) {
+            return HttpResponse.json({ error: 'Cupón no encontrado' }, { status: 404 });
+        }
+        return HttpResponse.json(coupon, { status: 200 });
+    }),
+
+    http.post(`${API_BASE}/api/cupones`, async ({ request }) => {
+        const body = (await request.json()) as CreateCouponRequest;
+        return HttpResponse.json(createDynamicCoupon(body), { status: 201 });
+    }),
+
+    http.put(`${API_BASE}/api/cupones/:id`, async ({ params, request }) => {
+        const body = (await request.json()) as UpdateCouponRequest;
+        const updated = updateDynamicCoupon(Number(params.id), body);
+        if (!updated) {
+            return HttpResponse.json({ error: 'Cupón no encontrado' }, { status: 404 });
+        }
+        return HttpResponse.json(updated, { status: 200 });
+    }),
+
+    http.patch(`${API_BASE}/api/cupones/:id/estado`, ({ params }) => {
+        const updated = toggleDynamicCoupon(Number(params.id));
+        if (!updated) {
+            return HttpResponse.json({ error: 'Cupón no encontrado' }, { status: 404 });
+        }
+        return HttpResponse.json(updated, { status: 200 });
+    }),
+
+    http.delete(`${API_BASE}/api/cupones/:id`, ({ params }) => {
+        if (!deleteDynamicCoupon(Number(params.id))) {
+            return HttpResponse.json({ error: 'Cupón no encontrado' }, { status: 404 });
+        }
+        return new HttpResponse(null, { status: 204 });
+    }),
+
+    // ==========================================
+    // PROMOCIONES POR MEDIO DE PAGO (5A)
+    // ==========================================
+    http.get(`${API_BASE}/api/pagos/promociones`, () => {
+        return HttpResponse.json(getDynamicPublicPaymentPromotions(), { status: 200 });
+    }),
+
+    http.get(`${API_BASE}/api/pagos/promociones/admin`, ({ request }) => {
+        const url = new URL(request.url);
+        return HttpResponse.json(
+            getDynamicAdminPaymentPromotions(url.searchParams.get('estado')),
+            { status: 200 }
+        );
+    }),
+
+    http.get(`${API_BASE}/api/pagos/promociones/admin/:id`, ({ params }) => {
+        const promo = getDynamicPaymentPromotionById(Number(params.id));
+        if (!promo) {
+            return HttpResponse.json(
+                { error: 'Promoción de medio de pago no encontrada' },
+                { status: 404 }
+            );
+        }
+        return HttpResponse.json(promo, { status: 200 });
+    }),
+
+    http.post(`${API_BASE}/api/pagos/promociones`, async ({ request }) => {
+        const body = (await request.json()) as CreatePaymentPromotionRequest;
+        return HttpResponse.json(createDynamicPaymentPromotion(body), { status: 201 });
+    }),
+
+    http.put(`${API_BASE}/api/pagos/promociones/:id`, async ({ params, request }) => {
+        const body = (await request.json()) as UpdatePaymentPromotionRequest;
+        const updated = updateDynamicPaymentPromotion(Number(params.id), body);
+        if (!updated) {
+            return HttpResponse.json(
+                { error: 'Promoción de medio de pago no encontrada' },
+                { status: 404 }
+            );
+        }
+        return HttpResponse.json(updated, { status: 200 });
+    }),
+
+    http.patch(`${API_BASE}/api/pagos/promociones/:id/estado`, ({ params }) => {
+        const updated = toggleDynamicPaymentPromotion(Number(params.id));
+        if (!updated) {
+            return HttpResponse.json(
+                { error: 'Promoción de medio de pago no encontrada' },
+                { status: 404 }
+            );
+        }
+        return HttpResponse.json(updated, { status: 200 });
+    }),
+
+    http.delete(`${API_BASE}/api/pagos/promociones/:id`, ({ params }) => {
+        if (!deleteDynamicPaymentPromotion(Number(params.id))) {
+            return HttpResponse.json(
+                { error: 'Promoción de medio de pago no encontrada' },
+                { status: 404 }
+            );
+        }
+        return new HttpResponse(null, { status: 204 });
+    }),
+
+    // ==========================================
+    // CARRITO: PACKS, CUPÓN Y PREVIEW CHECKOUT
+    // ==========================================
+    http.post(`${API_BASE}/api/carrito/packs/:packId`, async ({ params }) => {
+        const pack = getDynamicPackById(Number(params.packId));
+        if (!pack) {
+            return HttpResponse.json({ error: 'Pack no encontrado' }, { status: 404 });
+        }
+        for (const item of pack.items) {
+            try {
+                addDynamicCartItem(item.productoId, item.cantidadRequerida);
+            } catch {
+                // Producto mock opcional
+            }
+        }
+        const cart = getDynamicCart();
+        return HttpResponse.json({
+            ...cart,
+            descuentoPacks: pack.montoAhorro,
+            packsAplicados: [
+                {
+                    packId: pack.id,
+                    nombre: pack.nombre,
+                    combosAplicados: 1,
+                    montoAhorro: pack.montoAhorro,
+                },
+            ],
+        });
+    }),
+
+    http.post(`${API_BASE}/api/carrito/cupon`, async ({ request }) => {
+        const body = (await request.json().catch(() => ({}))) as { codigo?: string };
+        const coupon = body.codigo ? findDynamicCouponByCode(body.codigo) : undefined;
+        if (!coupon) {
+            return HttpResponse.json({ error: 'Cupón inválido o expirado' }, { status: 400 });
+        }
+        setActiveCartCouponCode(coupon.codigo);
+        const cart = getDynamicCart();
+        const descuentoCupon =
+            coupon.tipoBeneficio === 'PORCENTAJE' && coupon.valor
+                ? Number(((cart.total * coupon.valor) / 100).toFixed(2))
+                : coupon.tipoBeneficio === 'MONTO_FIJO' && coupon.valor
+                  ? Math.min(cart.total, coupon.valor)
+                  : 0;
+        return HttpResponse.json({
+            ...cart,
+            beneficioAplicado: {
+                cuponId: coupon.id,
+                codigo: coupon.codigo,
+                nombre: coupon.nombre,
+                automatico: coupon.aplicacionAutomatica,
+                tipoBeneficio: coupon.tipoBeneficio,
+                valor: coupon.valor,
+                montoDescuento: descuentoCupon,
+                otorgaEnvioGratis: coupon.tipoBeneficio === 'ENVIO_GRATIS',
+                incluyeEnvioExpress: coupon.incluyeEnvioExpress,
+            },
+            descuentoCupon,
+            tieneEnvioGratisPromocional: coupon.tipoBeneficio === 'ENVIO_GRATIS',
+            total: Math.max(0, Number((cart.total - descuentoCupon).toFixed(2))),
+        });
+    }),
+
+    http.delete(`${API_BASE}/api/carrito/cupon`, () => {
+        setActiveCartCouponCode(null);
+        const cart = getDynamicCart();
+        return HttpResponse.json({
+            ...cart,
+            beneficioAplicado: null,
+            descuentoCupon: 0,
+            tieneEnvioGratisPromocional: false,
+        });
+    }),
+
+    http.get(`${API_BASE}/api/carrito/preview-checkout`, ({ request }) => {
+        const url = new URL(request.url);
+        const metodoPagoCodigo = url.searchParams.get('metodoPagoCodigo');
+        return HttpResponse.json(buildDynamicCheckoutPreview(metodoPagoCodigo), { status: 200 });
     }),
 ];

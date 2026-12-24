@@ -127,4 +127,32 @@ describe('PaymentStep', () => {
             screen.getByText(/Al confirmar el pago se te redirigirá al sitio de QPayPro/i)
         ).toBeInTheDocument();
     });
+
+    it('muestra badge de descuento y banner informativo cuando el método de pago tiene promoción activa', () => {
+        useCheckoutMock.mockReturnValue(
+            makeCheckoutMock({
+                paymentMethod: PAYMENT_METHODS.BANK_TRANSFER,
+                paymentPromotions: [
+                    {
+                        id: 801,
+                        nombre: '5% Transferencia Bancaria',
+                        descripcion: null,
+                        metodoPagoCodigo: 'TRANSFERENCIA',
+                        porcentajeDescuento: 5,
+                        montoMinimoCompra: null,
+                        montoMaximoDescuento: 15000,
+                        fechaInicio: '2026-01-01T00:00:00',
+                        fechaFin: '2026-12-31T23:59:59',
+                        activa: true,
+                        estadoVigencia: 'VIGENTE',
+                        creadoAt: '2026-01-01T00:00:00',
+                    },
+                ],
+            }) as never
+        );
+        render(<PaymentStep />);
+
+        expect(screen.getByText('−5%')).toBeInTheDocument();
+        expect(screen.getByText(/5% Transferencia Bancaria: −5% de descuento/i)).toBeInTheDocument();
+    });
 });

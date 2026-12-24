@@ -1,22 +1,12 @@
 import { z } from 'zod';
 import { localDateTimeSchema, moneySchema, nullableStringSchema, positiveIntSchema } from '@/utils/zod-helpers';
+import {
+    promotionCategoryRefSchema,
+    promotionProductRefSchema,
+    promotionStatusSchema,
+} from './shared';
 
-export const promotionStatusSchema = z.enum(['VIGENTE', 'PROGRAMADA', 'EXPIRADA', 'INACTIVA']);
-export type PromotionStatus = z.infer<typeof promotionStatusSchema>;
-
-export const promotionProductRefSchema = z.object({
-    id: positiveIntSchema,
-    sku: z.string(),
-    nombre: z.string(),
-});
-export type PromotionProductRef = z.infer<typeof promotionProductRefSchema>;
-
-export const promotionCategoryRefSchema = z.object({
-    id: positiveIntSchema,
-    nombre: z.string(),
-    slug: z.string(),
-});
-export type PromotionCategoryRef = z.infer<typeof promotionCategoryRefSchema>;
+export * from './shared';
 
 /** Contrato alineado a {@code DatosRespuestaPromocion} del backend. */
 export const promotionApiSchema = z.object({
@@ -85,3 +75,7 @@ export const promotionFormSchema = z
     });
 
 export type PromotionFormValues = z.infer<typeof promotionFormSchema>;
+
+export * from './packs';
+export * from './coupons';
+export * from './paymentPromotions';

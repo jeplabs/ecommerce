@@ -165,18 +165,65 @@
 .summary {
     display: flex;
     justify-content: space-between;
-    align-items: center;
+    align-items: flex-end;
     flex-wrap: wrap;
-    gap: 1rem;
+    gap: 1.5rem;
     background: rgba(255, 255, 255, 0.04);
     border: 1px solid rgba(255, 255, 255, 0.08);
     padding: 1.5rem;
     border-radius: 16px;
 }
 
+.summaryLeft {
+    display: flex;
+    flex-direction: column;
+    gap: 1rem;
+    flex: 1 1 320px;
+    min-width: 0;
+}
+
+.breakdown {
+    margin: 0;
+    padding: 0.75rem 0;
+    border-top: 1px solid rgba(255, 255, 255, 0.08);
+    border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+    display: flex;
+    flex-direction: column;
+    gap: 0.4rem;
+}
+
+.breakdownRow {
+    display: flex;
+    justify-content: space-between;
+    align-items: baseline;
+    gap: 1rem;
+    font-size: 0.9rem;
+    color: #cbd5e1;
+}
+
+.breakdownRow dt {
+    margin: 0;
+}
+
+.breakdownRow dd {
+    margin: 0;
+    font-weight: 600;
+    white-space: nowrap;
+}
+
+.savingRow {
+    color: #4ade80;
+}
+
+.packNames {
+    font-size: 0.8rem;
+    color: #86efac;
+}
+
 .summaryTotal {
     display: flex;
     align-items: baseline;
+    justify-content: space-between;
     gap: 0.75rem;
     font-size: 1.1rem;
 }
