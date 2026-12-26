@@ -13,6 +13,7 @@ export class LoginPage {
     readonly heading: Locator;
     readonly emailInput: Locator;
     readonly passwordInput: Locator;
+    readonly submitButton: Locator;
     readonly logoutButton: Locator;
     readonly navbarLoginButton: Locator;
 
@@ -20,6 +21,9 @@ export class LoginPage {
         this.heading = page.getByRole('heading', { name: 'Iniciar sesión', level: 1 });
         this.emailInput = page.getByLabel('Correo electrónico', { exact: true });
         this.passwordInput = page.getByLabel('Contraseña', { exact: true });
+        this.submitButton = page
+            .getByRole('region', { name: 'Iniciar sesión' })
+            .getByRole('button', { name: 'Iniciar sesión' });
         this.logoutButton = page.getByRole('button', { name: 'Cerrar sesión' });
         this.navbarLoginButton = page
             .getByRole('navigation')
@@ -37,8 +41,7 @@ export class LoginPage {
     }
 
     async submit() {
-        const authContainer = this.heading.locator('..');
-        await authContainer.getByRole('button', { name: 'Iniciar sesión' }).click();
+        await this.submitButton.click();
     }
 
     async login(email: string, password: string) {
