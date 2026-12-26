@@ -85,15 +85,6 @@ export default function CartView({ onProceedToCheckout }: CartViewProps) {
             <h1>Mi Carrito</h1>
             <CartExpirationBanner />
 
-            {!isEmpty && (
-                <FreeShippingProgress
-                    cartTotal={cartTotal}
-                    tieneEnvioGratisPromocional={tieneEnvioGratisPromocional}
-                    motivoEnvioGratis={motivoEnvioGratis}
-                    montoFaltanteEnvioGratis={montoFaltanteEnvioGratis}
-                />
-            )}
-
             {isEmpty ? (
                 <div className={styles.empty}>
                     <p>Tu carrito está vacío.</p>
@@ -109,8 +100,15 @@ export default function CartView({ onProceedToCheckout }: CartViewProps) {
                     </Link>
                 </div>
             ) : (
-                <>
-                    <div className={styles.table} role="table" aria-label="Productos en el carrito">
+                <div className={styles.cartLayout}>
+                    <div className={styles.itemsCol}>
+                        <FreeShippingProgress
+                            cartTotal={cartTotal}
+                            tieneEnvioGratisPromocional={tieneEnvioGratisPromocional}
+                            motivoEnvioGratis={motivoEnvioGratis}
+                            montoFaltanteEnvioGratis={montoFaltanteEnvioGratis}
+                        />
+                        <div className={styles.table} role="table" aria-label="Productos en el carrito">
                         <div className={styles.tableHeader} role="row">
                             <span role="columnheader">Producto</span>
                             <span role="columnheader">Cantidad</span>
@@ -212,95 +210,102 @@ export default function CartView({ onProceedToCheckout }: CartViewProps) {
                                 </div>
                             );
                         })}
+                        </div>
                     </div>
 
-                    <div className={styles.summary}>
-                        <div className={styles.summaryLeft}>
-                            {applyCoupon && removeCoupon && (
-                                <CartCouponSection
-                                    beneficioAplicado={beneficioAplicado}
-                                    descuentoCupon={descuentoCupon}
-                                    loading={loading || couponLoading}
-                                    onApplyCoupon={applyCoupon}
-                                    onRemoveCoupon={removeCoupon}
-                                    onSuccessMessage={showSuccess}
-                                    onErrorMessage={showError}
-                                />
-                            )}
+                    <aside className={styles.summaryCol} aria-label="Resumen del carrito">
+                        <div className={styles.summary}>
+                            <h2 className={styles.summaryTitle}>Resumen de compra</h2>
+                            <div className={styles.summaryLeft}>
+                                {applyCoupon && removeCoupon && (
+                                    <CartCouponSection
+                                        beneficioAplicado={beneficioAplicado}
+                                        descuentoCupon={descuentoCupon}
+                                        loading={loading || couponLoading}
+                                        onApplyCoupon={applyCoupon}
+                                        onRemoveCoupon={removeCoupon}
+                                        onSuccessMessage={showSuccess}
+                                        onErrorMessage={showError}
+                                        compact
+                                    />
+                                )}
 
-                            {hasSavingsBreakdown && (
-                                <dl className={styles.breakdown}>
-                                    <div className={styles.breakdownRow}>
-                                        <dt>Subtotal</dt>
-                                        <dd>{formatCurrency(subtotalSinDescuentos)}</dd>
-                                    </div>
-                                    {descuentoCatalogo > 0 && (
-                                        <div className={clsx(styles.breakdownRow, styles.savingRow)}>
-                                            <dt>Descuento catálogo</dt>
-                                            <dd>−{formatCurrency(descuentoCatalogo)}</dd>
+                                {hasSavingsBreakdown && (
+                                    <dl className={styles.breakdown}>
+                                        <div className={styles.breakdownRow}>
+                                            <dt>Subtotal</dt>
+                                            <dd>{formatCurrency(subtotalSinDescuentos)}</dd>
                                         </div>
-                                    )}
-                                    {descuentoPacks > 0 && (
-                                        <div className={clsx(styles.breakdownRow, styles.savingRow)}>
-                                            <dt>
-                                                Ahorro en packs
-                                                {packsAplicados.length > 0 && (
-                                                    <span className={styles.packNames}>
-                                                        {' '}
-                                                        ({packsAplicados.map((p) => p.nombre).join(', ')})
-                                                    </span>
-                                                )}
-                                            </dt>
-                                            <dd>−{formatCurrency(descuentoPacks)}</dd>
-                                        </div>
-                                    )}
-                                    {descuentoCupon > 0 && (
-                                        <div className={clsx(styles.breakdownRow, styles.savingRow)}>
-                                            <dt>
-                                                {beneficioAplicado?.codigo
-                                                    ? `Cupón (${beneficioAplicado.codigo})`
-                                                    : beneficioAplicado?.nombre || 'Descuento adicional'}
-                                            </dt>
-                                            <dd>−{formatCurrency(descuentoCupon)}</dd>
-                                        </div>
-                                    )}
-                                    {tieneEnvioGratisPromocional && (
-                                        <div className={clsx(styles.breakdownRow, styles.savingRow)}>
-                                            <dt>
-                                                Envío promocional
-                                                {motivoEnvioGratis ? ` (${motivoEnvioGratis})` : ''}
-                                            </dt>
-                                            <dd>Gratis</dd>
-                                        </div>
-                                    )}
-                                </dl>
-                            )}
+                                        {descuentoCatalogo > 0 && (
+                                            <div className={clsx(styles.breakdownRow, styles.savingRow)}>
+                                                <dt>Descuento catálogo</dt>
+                                                <dd>−{formatCurrency(descuentoCatalogo)}</dd>
+                                            </div>
+                                        )}
+                                        {descuentoPacks > 0 && (
+                                            <div className={clsx(styles.breakdownRow, styles.savingRow)}>
+                                                <dt>
+                                                    Ahorro en packs
+                                                    {packsAplicados.length > 0 && (
+                                                        <span className={styles.packNames}>
+                                                            {' '}
+                                                            ({packsAplicados.map((p) => p.nombre).join(', ')})
+                                                        </span>
+                                                    )}
+                                                </dt>
+                                                <dd>−{formatCurrency(descuentoPacks)}</dd>
+                                            </div>
+                                        )}
+                                        {descuentoCupon > 0 && (
+                                            <div className={clsx(styles.breakdownRow, styles.savingRow)}>
+                                                <dt>
+                                                    {beneficioAplicado?.codigo
+                                                        ? `Cupón (${beneficioAplicado.codigo})`
+                                                        : beneficioAplicado?.nombre || 'Descuento adicional'}
+                                                </dt>
+                                                <dd>−{formatCurrency(descuentoCupon)}</dd>
+                                            </div>
+                                        )}
+                                        {tieneEnvioGratisPromocional && (
+                                            <div className={clsx(styles.breakdownRow, styles.savingRow)}>
+                                                <dt>
+                                                    Envío promocional
+                                                    {motivoEnvioGratis ? ` (${motivoEnvioGratis})` : ''}
+                                                </dt>
+                                                <dd>Gratis</dd>
+                                            </div>
+                                        )}
+                                    </dl>
+                                )}
 
-                            <div className={styles.summaryTotal}>
-                                <span>Total</span>
-                                <strong>{totalDisplay}</strong>
+                                <div className={styles.summaryTotal}>
+                                    <span>Total</span>
+                                    <strong>{totalDisplay}</strong>
+                                </div>
+                            </div>
+                            <div className={styles.summaryActions}>
+                                <Button
+                                    type="button"
+                                    variant="primary"
+                                    fullWidth
+                                    disabled={loading}
+                                    onClick={onProceedToCheckout}
+                                >
+                                    Proceder al pago
+                                </Button>
+                                <Button
+                                    type="button"
+                                    variant="ghost"
+                                    fullWidth
+                                    onClick={handleClear}
+                                    disabled={loading}
+                                >
+                                    Vaciar carrito
+                                </Button>
                             </div>
                         </div>
-                        <div className={styles.summaryActions}>
-                            <Button
-                                type="button"
-                                variant="ghost"
-                                onClick={handleClear}
-                                disabled={loading}
-                            >
-                                Vaciar carrito
-                            </Button>
-                            <Button
-                                type="button"
-                                variant="primary"
-                                disabled={loading}
-                                onClick={onProceedToCheckout}
-                            >
-                                Proceder al pago
-                            </Button>
-                        </div>
-                    </div>
-                </>
+                    </aside>
+                </div>
             )}
         </section>
     );

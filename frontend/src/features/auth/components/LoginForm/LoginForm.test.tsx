@@ -76,4 +76,23 @@ describe('LoginForm', () => {
         await user.click(screen.getByText('← Volver al login'));
         expect(screen.getByRole('button', { name: 'Iniciar sesión' })).toBeInTheDocument();
     });
+
+    it('permite mostrar y ocultar la contraseña con el botón accesible', async () => {
+        const user = userEvent.setup();
+        renderLoginForm();
+
+        const passwordInput = screen.getByLabelText('Contraseña');
+        expect(passwordInput).toHaveAttribute('type', 'password');
+
+        const toggleBtn = screen.getByRole('button', { name: 'Mostrar contraseña' });
+        await user.click(toggleBtn);
+        expect(passwordInput).toHaveAttribute('type', 'text');
+        expect(screen.getByRole('button', { name: 'Ocultar contraseña' })).toHaveAttribute(
+            'aria-pressed',
+            'true'
+        );
+
+        await user.click(screen.getByRole('button', { name: 'Ocultar contraseña' }));
+        expect(passwordInput).toHaveAttribute('type', 'password');
+    });
 });

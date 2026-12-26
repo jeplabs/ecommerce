@@ -1,4 +1,6 @@
-import { useRef } from 'react';import { useCheckout } from '@/app/providers';
+import { useRef } from 'react';
+import { useCheckout } from '@/app/providers';
+import CartCouponSection from '@/features/cart/components/CartCouponSection/CartCouponSection';
 import { useToast } from '@/stores';
 import clsx from 'clsx';
 import { useNavigate } from 'react-router-dom';
@@ -33,6 +35,11 @@ export default function CheckoutContent() {
         checkoutPreview,
         selectedServicioCostos,
         cartLoading,
+        couponLoading = false,
+        beneficioAplicado = null,
+        descuentoCupon = 0,
+        applyCoupon,
+        removeCoupon,
         isEmpty,
         checkoutCompleted,
         error,
@@ -138,6 +145,20 @@ export default function CheckoutContent() {
                     total={orderTotal}
                     servicioCostos={selectedServicioCostos}
                     checkoutPreview={checkoutPreview}
+                    couponSlot={
+                        applyCoupon && removeCoupon ? (
+                            <CartCouponSection
+                                beneficioAplicado={beneficioAplicado}
+                                descuentoCupon={descuentoCupon}
+                                loading={processing || couponLoading}
+                                onApplyCoupon={applyCoupon}
+                                onRemoveCoupon={removeCoupon}
+                                onSuccessMessage={showSuccess}
+                                onErrorMessage={showError}
+                                compact
+                            />
+                        ) : null
+                    }
                     isContraEntrega={isContraEntrega}
                     />
                 <div className={styles.nav}>

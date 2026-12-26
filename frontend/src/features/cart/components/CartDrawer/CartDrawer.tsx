@@ -11,6 +11,7 @@ import styles from './CartDrawer.module.css';
 
 import CartExpirationBanner from '../CartExpirationBanner/CartExpirationBanner';
 import FreeShippingProgress from '../FreeShippingProgress/FreeShippingProgress';
+import CartCouponSection from '../CartCouponSection/CartCouponSection';
 import { formatCurrency } from '@/utils/format';
 
 type CartDrawerProps = {
@@ -20,7 +21,7 @@ type CartDrawerProps = {
 
 export default function CartDrawer({ isOpen, onClose }: CartDrawerProps) {
     const { isAuthenticated } = useAuth();
-    const { showError } = useToast();
+    const { showSuccess, showError } = useToast();
     const navigate = useNavigate();
 
     const {
@@ -35,8 +36,11 @@ export default function CartDrawer({ isOpen, onClose }: CartDrawerProps) {
         montoFaltanteEnvioGratis = null,
         isEmpty,
         loading,
+        couponLoading = false,
         updateQuantity,
         removeFromCart,
+        applyCoupon,
+        removeCoupon,
     } = useCart();
 
     const totalAhorro = descuentoCatalogo + descuentoPacks + descuentoCupon;
@@ -249,20 +253,23 @@ export default function CartDrawer({ isOpen, onClose }: CartDrawerProps) {
 
                 {!isEmpty && (
                     <div className={styles.footer}>
-                        {(totalAhorro > 0 || beneficioAplicado) && (
+                        {applyCoupon && removeCoupon && (
+                            <CartCouponSection
+                                beneficioAplicado={beneficioAplicado}
+                                descuentoCupon={descuentoCupon}
+                                loading={loading || couponLoading}
+                                onApplyCoupon={applyCoupon}
+                                onRemoveCoupon={removeCoupon}
+                                onSuccessMessage={showSuccess}
+                                onErrorMessage={showError}
+                                compact
+                            />
+                        )}
+                        {totalAhorro > 0 && (
                             <div className={styles.savingsRow}>
-                                {beneficioAplicado && (
-                                    <span className={styles.benefitTag}>
-                                        {beneficioAplicado.automatico
-                                            ? beneficioAplicado.nombre
-                                            : `Cupón ${beneficioAplicado.codigo ?? beneficioAplicado.nombre}`}
-                                    </span>
-                                )}
-                                {totalAhorro > 0 && (
-                                    <span className={styles.savingsValue}>
-                                        Ahorras {formatCurrency(totalAhorro)}
-                                    </span>
-                                )}
+                                <span className={styles.savingsValue}>
+                                    Ahorras {formatCurrency(totalAhorro)}
+                                </span>
                             </div>
                         )}
                         <div className={styles.total}>

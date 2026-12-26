@@ -110,4 +110,20 @@ describe('RegisterForm', () => {
             expect(onSuccess).toHaveBeenCalledTimes(1);
         });
     });
+
+    it('permite alternar visibilidad en ambos campos de contraseña', async () => {
+        const user = userEvent.setup();
+        renderRegisterForm();
+
+        const passInput = screen.getByLabelText('Contraseña');
+        const confirmInput = screen.getByLabelText('Confirmar contraseña');
+        expect(passInput).toHaveAttribute('type', 'password');
+        expect(confirmInput).toHaveAttribute('type', 'password');
+
+        await user.click(screen.getByRole('button', { name: 'Mostrar contraseña' }));
+        expect(passInput).toHaveAttribute('type', 'text');
+
+        await user.click(screen.getByRole('button', { name: 'Mostrar confirmación de contraseña' }));
+        expect(confirmInput).toHaveAttribute('type', 'text');
+    });
 });

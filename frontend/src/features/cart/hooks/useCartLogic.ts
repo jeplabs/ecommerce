@@ -406,8 +406,7 @@ export function useCartLogic() {
         updateQuantityMutation.isPending ||
         clearMutation.isPending ||
         renewMutation.isPending ||
-        restoreMutation.isPending ||
-        couponLoading;
+        restoreMutation.isPending;
 
     const loading = (isCustomerSession && cartQuery.isLoading) || isMutating;
     const error = mutationError ?? (cartQuery.error ? toErrorMessage(cartQuery.error) : null);

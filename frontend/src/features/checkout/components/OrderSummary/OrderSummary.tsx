@@ -1,4 +1,5 @@
 import clsx from 'clsx';
+import type { ReactNode } from 'react';
 import { formatCurrency } from '@/utils/format';
 import { ProductImage } from '@/components/ui/ProductImage';
 import type { CartItemUiView, CheckoutPreviewApi } from '@/features/cart';
@@ -13,6 +14,7 @@ type OrderSummaryProps = {
     total?: number;
     servicioCostos?: ShippingServiceCosts | null;
     checkoutPreview?: CheckoutPreviewApi | null;
+    couponSlot?: ReactNode;
     compact?: boolean;
     /** Oculta la lista de ítems (p. ej. paso 1 con revisión en la columna principal). */
     totalsOnly?: boolean;
@@ -27,6 +29,7 @@ export default function OrderSummary({
     total,
     servicioCostos = null,
     checkoutPreview = null,
+    couponSlot = null,
     compact = false,
     totalsOnly = false,
     isContraEntrega = false,
@@ -83,6 +86,8 @@ export default function OrderSummary({
                     ))}
                 </ul>
             )}
+
+            {couponSlot && <div className={styles.couponSlot}>{couponSlot}</div>}
 
             <dl className={styles.breakdown}>
                 <div className={styles.row}>

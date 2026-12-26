@@ -1,4 +1,5 @@
 import { useId, useState, type FormEvent } from 'react';
+import clsx from 'clsx';
 import { Button } from '@/components/ui/Button';
 import { formatCurrency } from '@/utils/format';
 import type { CartActionResult, CartBenefitApi } from '../../types';
@@ -12,6 +13,7 @@ type CartCouponSectionProps = {
     onRemoveCoupon: () => Promise<CartActionResult>;
     onSuccessMessage?: (message: string) => void;
     onErrorMessage?: (message: string) => void;
+    compact?: boolean;
 };
 
 export default function CartCouponSection({
@@ -22,6 +24,7 @@ export default function CartCouponSection({
     onRemoveCoupon,
     onSuccessMessage,
     onErrorMessage,
+    compact = false,
 }: CartCouponSectionProps) {
     const inputId = useId();
     const [code, setCode] = useState('');
@@ -59,47 +62,58 @@ export default function CartCouponSection({
     };
 
     return (
-        <div className={styles.root}>
+        <div className={clsx(styles.root, compact && styles.compact)}>
             {beneficioAplicado && (
-                <div className={styles.benefitCard} role="status" aria-live="polite">
-                    <div className={styles.benefitInfo}>
+                <div className={styles.benefitPill} role="status" aria-live="polite">
+                    <div className={styles.benefitLeft}>
                         <span
-                            className={
-                                beneficioAplicado.automatico
-                                    ? styles.badgeAuto
-                                    : styles.badgeCoupon
-                            }
+                            className={clsx('material-symbols-outlined', styles.tagIcon)}
+                            aria-hidden="true"
                         >
+                            sell
+                        </span>
+                        <span className={styles.codeLabel}>
                             {beneficioAplicado.automatico
-                                ? 'Beneficio automático'
+                                ? 'Automático'
                                 : beneficioAplicado.codigo || 'Cupón'}
                         </span>
-                        <span className={styles.benefitName}>{beneficioAplicado.nombre}</span>
+                    </div>
+
+                    <div className={styles.benefitRight}>
                         <span className={styles.benefitValue}>
                             {descuentoCupon > 0 && `−${formatCurrency(descuentoCupon)}`}
                             {descuentoCupon > 0 && beneficioAplicado.otorgaEnvioGratis && ' · '}
                             {beneficioAplicado.otorgaEnvioGratis && 'Envío gratis'}
                         </span>
+                        {!beneficioAplicado.automatico && (
+                            <button
+                                type="button"
+                                className={styles.removeBtn}
+                                onClick={handleRemove}
+                                disabled={loading}
+                                aria-label="Quitar cupón aplicado"
+                                title="Quitar cupón"
+                            >
+                                ×
+                            </button>
+                        )}
                     </div>
-                    {!beneficioAplicado.automatico && (
-                        <button
-                            type="button"
-                            className={styles.removeBtn}
-                            onClick={handleRemove}
-                            disabled={loading}
-                            aria-label="Quitar cupón aplicado"
-                        >
-                            Quitar
-                        </button>
-                    )}
                 </div>
             )}
 
             <details className={styles.details}>
                 <summary className={styles.summary}>
-                    {beneficioAplicado && !beneficioAplicado.automatico
-                        ? 'Cambiar código de descuento'
-                        : '¿Tienes un código de descuento?'}
+                    <span
+                        className={clsx('material-symbols-outlined', styles.summaryIcon)}
+                        aria-hidden="true"
+                    >
+                        confirmation_number
+                    </span>
+                    <span>
+                        {beneficioAplicado && !beneficioAplicado.automatico
+                            ? 'Cambiar código de descuento'
+                            : '¿Tienes un código de descuento?'}
+                    </span>
                 </summary>
                 <form className={styles.form} onSubmit={handleSubmit} noValidate>
                     <label htmlFor={inputId} className={styles.srOnly}>
@@ -114,13 +128,13 @@ export default function CartCouponSection({
                             setCode(e.target.value);
                             if (inlineError) setInlineError(null);
                         }}
-                        placeholder="Ej. BIENVENIDO10"
                         autoComplete="off"
                         disabled={loading}
                     />
                     <Button
                         type="submit"
                         variant="secondary"
+                        className={styles.applyBtn}
                         disabled={loading || !code.trim()}
                     >
                         {loading ? 'Aplicando…' : 'Aplicar'}

@@ -66,9 +66,38 @@ describe('AdminPromotionsView — Hub Unificado (/admin/promociones/*)', () => {
         await user.click(screen.getByRole('button', { name: 'Crear promoción' }));
 
         await waitFor(() => expect(screen.getByText('8% Webpay Cyber')).toBeInTheDocument());
+
+        // Editar, pausar y eliminar la promoción creada
+        const editBtns = screen.getAllByRole('button', { name: 'Editar' });
+        await user.click(editBtns[0]!);
+        expect(
+            screen.getByRole('heading', { name: 'Editar Promoción de Medio de Pago' })
+        ).toBeInTheDocument();
+        const nameInput = screen.getByLabelText(/Nombre de la promoción/i);
+        await user.clear(nameInput);
+        await user.type(nameInput, '8% Webpay Actualizada');
+        await user.click(screen.getByRole('button', { name: 'Guardar cambios' }));
+        await waitFor(() => expect(screen.getByText('8% Webpay Actualizada')).toBeInTheDocument());
+
+        const pauseBtns = screen.getAllByRole('button', { name: 'Pausar' });
+        await user.click(pauseBtns[0]!);
+        await waitFor(() =>
+            expect(screen.getAllByRole('button', { name: 'Activar' }).length).toBeGreaterThan(0)
+        );
+
+        const deleteBtns = screen.getAllByRole('button', { name: 'Eliminar' });
+        await user.click(deleteBtns[0]!);
+        expect(
+            screen.getByRole('heading', { name: 'Eliminar promoción de pago' })
+        ).toBeInTheDocument();
+        const confirmDeleteBtns = screen.getAllByRole('button', { name: 'Eliminar' });
+        await user.click(confirmDeleteBtns[confirmDeleteBtns.length - 1]!);
+        await waitFor(() =>
+            expect(screen.queryByText('8% Webpay Actualizada')).not.toBeInTheDocument()
+        );
     });
 
-    it('permite crear un cupón manual desde el modal de Cupones y Reglas', async () => {
+    it('permite crear, editar, pausar y eliminar un cupón desde el panel de Cupones y Reglas', async () => {
         const user = userEvent.setup();
         renderHub('/admin/promociones/cupones');
 
@@ -86,5 +115,81 @@ describe('AdminPromotionsView — Hub Unificado (/admin/promociones/*)', () => {
         await user.click(screen.getByRole('button', { name: 'Crear cupón' }));
 
         await waitFor(() => expect(screen.getByText(/CYBER20/)).toBeInTheDocument());
+
+        // Editar el primer cupón
+        await user.click(screen.getAllByRole('button', { name: 'Editar' })[0]!);
+        expect(screen.getByRole('heading', { name: 'Editar Cupón / Regla' })).toBeInTheDocument();
+        await user.click(screen.getByRole('button', { name: 'Guardar cambios' }));
+        await waitFor(() =>
+            expect(screen.queryByRole('heading', { name: 'Editar Cupón / Regla' })).not.toBeInTheDocument()
+        );
+
+        // Pausar y eliminar el cupón
+        await user.click(screen.getAllByRole('button', { name: 'Pausar' })[0]!);
+        await waitFor(() =>
+            expect(screen.getAllByRole('button', { name: 'Activar' }).length).toBeGreaterThan(0)
+        );
+
+        const initialCount = screen.getAllByRole('button', { name: 'Eliminar' }).length;
+        await user.click(screen.getAllByRole('button', { name: 'Eliminar' })[0]!);
+        expect(screen.getByRole('heading', { name: 'Eliminar cupón / regla' })).toBeInTheDocument();
+        const couponConfirmBtns = screen.getAllByRole('button', { name: 'Eliminar' });
+        await user.click(couponConfirmBtns[couponConfirmBtns.length - 1]!);
+        await waitFor(() =>
+            expect(screen.getAllByRole('button', { name: 'Eliminar' }).length).toBe(
+                initialCount - 1
+            )
+        );
+    });
+
+    it('permite crear, validar mínimo de unidades, editar, pausar y eliminar un Pack', async () => {
+        const user = userEvent.setup();
+        renderHub('/admin/promociones/packs');
+
+        expect(await screen.findByText('Pack Pro Gamer')).toBeInTheDocument();
+
+        await user.click(screen.getByRole('button', { name: '+ Nuevo Pack' }));
+        expect(screen.getByRole('heading', { name: 'Nuevo Pack Promocional' })).toBeInTheDocument();
+
+        await user.type(screen.getByLabelText(/Nombre del pack/i), 'Pack Oficina Total');
+
+        // Intentar enviar sin productos muestra alerta de mínimo 2 unidades
+        await user.click(screen.getByRole('button', { name: 'Crear pack' }));
+        expect(
+            await screen.findByText(/Un pack debe incluir al menos 2 unidades totales/i)
+        ).toBeInTheDocument();
+
+        // Esperar catálogo del servidor y agregar 2 productos
+        const addButtons = await screen.findAllByRole('button', { name: '+ Agregar' });
+        await user.click(addButtons[0]!);
+        await user.click(addButtons[1]!);
+
+        await user.click(screen.getByRole('button', { name: 'Crear pack' }));
+        await waitFor(() => expect(screen.getByText('Pack Oficina Total')).toBeInTheDocument());
+
+        // Editar el primer pack
+        await user.click(screen.getAllByRole('button', { name: 'Editar' })[0]!);
+        expect(screen.getByRole('heading', { name: 'Editar Pack' })).toBeInTheDocument();
+        await user.click(screen.getByRole('button', { name: 'Guardar cambios' }));
+        await waitFor(() =>
+            expect(screen.queryByRole('heading', { name: 'Editar Pack' })).not.toBeInTheDocument()
+        );
+
+        // Pausar y eliminar
+        await user.click(screen.getAllByRole('button', { name: 'Pausar' })[0]!);
+        await waitFor(() =>
+            expect(screen.getAllByRole('button', { name: 'Activar' }).length).toBeGreaterThan(0)
+        );
+
+        const packsBeforeDelete = screen.getAllByRole('button', { name: 'Eliminar' }).length;
+        await user.click(screen.getAllByRole('button', { name: 'Eliminar' })[0]!);
+        expect(screen.getByRole('heading', { name: 'Eliminar pack' })).toBeInTheDocument();
+        const couponConfirmBtns = screen.getAllByRole('button', { name: 'Eliminar' });
+        await user.click(couponConfirmBtns[couponConfirmBtns.length - 1]!);
+        await waitFor(() =>
+            expect(screen.getAllByRole('button', { name: 'Eliminar' }).length).toBe(
+                packsBeforeDelete - 1
+            )
+        );
     });
 });

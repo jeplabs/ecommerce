@@ -9,8 +9,19 @@ type CheckoutProviderInnerProps = {
 };
 
 function CheckoutProviderInner({ children }: CheckoutProviderInnerProps) {
-    const { items, cartTotal, isEmpty, loading: cartLoading, refreshCart, showExpiredModal } =
-        useCart();
+    const {
+        items,
+        cartTotal,
+        isEmpty,
+        loading: cartLoading,
+        couponLoading,
+        beneficioAplicado,
+        descuentoCupon,
+        applyCoupon,
+        removeCoupon,
+        refreshCart,
+        showExpiredModal,
+    } = useCart();
     const checkout = useCheckoutLogic({
         cartItems: items,
         cartTotal,
@@ -23,10 +34,25 @@ function CheckoutProviderInner({ children }: CheckoutProviderInnerProps) {
         () => ({
             ...checkout,
             cartLoading,
+            couponLoading,
+            beneficioAplicado,
+            descuentoCupon,
+            applyCoupon,
+            removeCoupon,
             isEmpty,
             showExpiredModal,
         }),
-        [checkout, cartLoading, isEmpty, showExpiredModal]
+        [
+            checkout,
+            cartLoading,
+            couponLoading,
+            beneficioAplicado,
+            descuentoCupon,
+            applyCoupon,
+            removeCoupon,
+            isEmpty,
+            showExpiredModal,
+        ]
     );
 
     return <CheckoutContext.Provider value={value}>{children}</CheckoutContext.Provider>;

@@ -76,6 +76,10 @@
     border-top: 1px solid var(--border);
 }
 
+.couponSlot {
+    margin: 0 0 0.85rem;
+}
+
 .row {
     display: flex;
     justify-content: space-between;

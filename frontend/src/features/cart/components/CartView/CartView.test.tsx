@@ -214,7 +214,7 @@ describe('CartView', () => {
         expect(screen.getByText(/Descuento catálogo/i)).toBeInTheDocument();
         expect(screen.getByText(/Ahorro en packs/i)).toBeInTheDocument();
         expect(screen.getByText(/Pack Gamer/i)).toBeInTheDocument();
-        expect(screen.getByText('10% Bienvenida')).toBeInTheDocument();
+        expect(screen.getByText('BIENVENIDO10')).toBeInTheDocument();
 
         // Quitar cupón manual
         await user.click(screen.getByRole('button', { name: 'Quitar cupón aplicado' }));
@@ -225,5 +225,16 @@ describe('CartView', () => {
         await user.type(screen.getByLabelText('Código de descuento'), 'verano15');
         await user.click(screen.getByRole('button', { name: 'Aplicar' }));
         await waitFor(() => expect(mockApplyCoupon).toHaveBeenCalledWith('VERANO15'));
+
+        // Error al aplicar cupón inválido y error al quitar cupón
+        mockApplyCoupon.mockResolvedValueOnce({ success: false, error: 'Cupón expirado' });
+        await user.type(screen.getByLabelText('Código de descuento'), 'EXPIRADO');
+        await user.click(screen.getByRole('button', { name: 'Aplicar' }));
+        expect(await screen.findByText('Cupón expirado')).toBeInTheDocument();
+        expect(mockShowError).toHaveBeenCalledWith('Cupón expirado');
+
+        mockRemoveCoupon.mockResolvedValueOnce({ success: false, error: 'Error al quitar cupón' });
+        await user.click(screen.getByRole('button', { name: 'Quitar cupón aplicado' }));
+        await waitFor(() => expect(mockShowError).toHaveBeenCalledWith('Error al quitar cupón'));
     });
 });
