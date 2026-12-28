@@ -35,4 +35,8 @@ public class PackPromocionItem {
         this.producto = producto;
         this.cantidadRequerida = cantidadRequerida;
     }
+
+    public void actualizarCantidadRequerida(Integer nuevaCantidad) {
+        this.cantidadRequerida = nuevaCantidad;
+    }
 }

@@ -130,8 +130,7 @@ public class PackPromocionService {
         Map<Long, Producto> productosPorId = validarYCargarProductos(datos.items());
 
         pack.actualizarCabecera(datos, ahora);
-        List<PackPromocionItem> items = construirItemsEntidad(pack, datos.items(), productosPorId);
-        pack.reemplazarItems(items);
+        pack.reconciliarItems(datos.items(), productosPorId);
         validarMontoDescuentoContraCombo(pack);
 
         return mapearRespuesta(pack, ahora);

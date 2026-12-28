@@ -218,23 +218,7 @@ public class OrdenService {
 
             // Se calcula costo inicial provisional y se mapea completo el constructor incluyendo metodoPago
             BigDecimal costoEnvio = envioCalculator.calcularCostoEnvio(subtotal, servicioEnvio, datos.formaPagoEnvio());
-
-            Orden orden = (sucursal != null)
-                    ? new Orden(
-                            usuario, sucursal, servicioEnvio,
-                            datos.formaPagoEnvio(),
-                            datos.metodoPagoCodigo(),
-                            BigDecimal.ZERO, datos.notas(),
-                            BigDecimal.ZERO, BigDecimal.ZERO
-                    )
-                    : new Orden(
-                            usuario, direccion, servicioEnvio,
-                            datos.formaPagoEnvio(),
-                            datos.metodoPagoCodigo(),
-                            BigDecimal.ZERO, datos.notas(),
-                            BigDecimal.ZERO, BigDecimal.ZERO
-                    );
-            ordenRepositorio.save(orden);
+            Orden orden;
 
             if (motorPromociones != null) {
                 java.util.Map<Long, Producto> productosFrescos = new java.util.LinkedHashMap<>();
@@ -253,9 +237,14 @@ public class OrdenService {
                     productosFrescos.put(producto.getId(), producto);
                 }
 
+                // Evaluar pipeline ANTES de persistir la Orden para evitar que el auto-flush de Hibernate
+                // inserte una orden PENDIENTE y falsee la validación de soloPrimeraCompra (3C).
                 MotorPromocionesCarritoService.ResultadoPipeline pipeline =
                         motorPromociones.evaluarPipeline(
                                 carrito, usuario, datos.metodoPagoCodigo(), true, false);
+
+                orden = instanciarOrdenInicial(usuario, direccion, sucursal, servicioEnvio, datos);
+                ordenRepositorio.save(orden);
 
                 for (CarritoItem carritoItem : carrito.getItems()) {
                     Producto producto = productosFrescos.get(carritoItem.getProducto().getId());
@@ -317,6 +306,9 @@ public class OrdenService {
                 );
                 orden.actualizarTotales(subtotal, ivaTotal, costoEnvio);
             } else {
+                orden = instanciarOrdenInicial(usuario, direccion, sucursal, servicioEnvio, datos);
+                ordenRepositorio.save(orden);
+
                 PromocionService.ContextoPromocionesVigentes contextoPromo = obtenerContextoPromociones();
 
                 for (CarritoItem carritoItem : carrito.getItems()) {
@@ -638,6 +630,29 @@ public class OrdenService {
     private Usuario buscarUsuario(String email) {
         return usuarioRepositorio.findByEmail(email)
                 .orElseThrow(() -> new IllegalArgumentException("Usuario no encontrado"));
+    }
+
+    private Orden instanciarOrdenInicial(
+            Usuario usuario,
+            Direccion direccion,
+            Sucursal sucursal,
+            ServicioEnvio servicioEnvio,
+            DatosCrearOrden datos) {
+        return (sucursal != null)
+                ? new Orden(
+                        usuario, sucursal, servicioEnvio,
+                        datos.formaPagoEnvio(),
+                        datos.metodoPagoCodigo(),
+                        BigDecimal.ZERO, datos.notas(),
+                        BigDecimal.ZERO, BigDecimal.ZERO
+                )
+                : new Orden(
+                        usuario, direccion, servicioEnvio,
+                        datos.formaPagoEnvio(),
+                        datos.metodoPagoCodigo(),
+                        BigDecimal.ZERO, datos.notas(),
+                        BigDecimal.ZERO, BigDecimal.ZERO
+                );
     }
 
     private Orden buscarOrden(Long id) {

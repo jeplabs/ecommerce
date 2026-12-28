@@ -13,8 +13,12 @@ import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
+import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
+import java.util.Set;
 
 @Entity
 @Table(name = "packs_promocionales")
@@ -90,6 +94,42 @@ public class PackPromocion {
         this.items.clear();
         if (nuevosItems != null) {
             this.items.addAll(nuevosItems);
+        }
+    }
+
+    /**
+     * Reconcilia la colección {@code items} en sitio para evitar violaciones de
+     * {@code UNIQUE (pack_id, producto_id)} causadas por el orden de operaciones
+     * de Hibernate ({@code INSERT} antes que {@code DELETE} en {@code ActionQueue}).
+     */
+    public void reconciliarItems(
+            List<DatosItemPackInput> nuevosInputs,
+            Map<Long, Producto> productosPorId) {
+        Map<Long, Integer> cantidadesPorProducto = new LinkedHashMap<>();
+        if (nuevosInputs != null) {
+            for (DatosItemPackInput in : nuevosInputs) {
+                cantidadesPorProducto.put(in.productoId(), in.cantidadRequerida());
+            }
+        }
+
+        this.items.removeIf(item -> item.getProducto() == null
+                || !cantidadesPorProducto.containsKey(item.getProducto().getId()));
+
+        Set<Long> existentesIds = new HashSet<>();
+        for (PackPromocionItem item : this.items) {
+            Long prodId = item.getProducto().getId();
+            item.actualizarCantidadRequerida(cantidadesPorProducto.get(prodId));
+            existentesIds.add(prodId);
+        }
+
+        for (Map.Entry<Long, Integer> entry : cantidadesPorProducto.entrySet()) {
+            if (!existentesIds.contains(entry.getKey())) {
+                this.items.add(new PackPromocionItem(
+                        this,
+                        productosPorId.get(entry.getKey()),
+                        entry.getValue()
+                ));
+            }
         }
     }
 

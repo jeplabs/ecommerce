@@ -136,4 +136,108 @@ class PackPromocionServiceTest {
                 .reduce(BigDecimal.ZERO, BigDecimal::add);
         assertThat(subtotal).isEqualByComparingTo("4250.00");
     }
+
+    @Test
+    @DisplayName("Actualizar pack manteniendo los mismos productos conserva las instancias e IDs existentes sin reinsertar")
+    void actualizar_mismosProductosCambiandoCabeceraYCantidades_conservaIdsExistentes() {
+        PackPromocion pack = new PackPromocion(
+                10L, "Pack Gamer 20%", "Desc original", null,
+                TipoDescuentoPack.PORCENTAJE, new BigDecimal("20.00"),
+                null, 2, ahora.minusDays(1), ahora.plusDays(5), true,
+                ahora.minusDays(2), ahora.minusDays(2), new ArrayList<>()
+        );
+        PackPromocionItem itemLaptopOriginal = new PackPromocionItem(101L, pack, laptop, 1);
+        PackPromocionItem itemMouseOriginal = new PackPromocionItem(102L, pack, mouse, 1);
+        pack.getItems().add(itemLaptopOriginal);
+        pack.getItems().add(itemMouseOriginal);
+
+        when(packRepositorio.findById(10L)).thenReturn(java.util.Optional.of(pack));
+        when(productoRepositorio.findAllById(any())).thenReturn(List.of(laptop, mouse));
+
+        DatosActualizarPackPromocion datosActualizar = new DatosActualizarPackPromocion(
+                "Pack Gamer 25%",
+                "Desc actualizada",
+                null,
+                TipoDescuentoPack.PORCENTAJE,
+                new BigDecimal("25.00"),
+                null,
+                3,
+                ahora.minusHours(2),
+                ahora.plusDays(10),
+                true,
+                List.of(
+                        new DatosItemPackInput(laptop.getId(), 1),
+                        new DatosItemPackInput(mouse.getId(), 2)
+                )
+        );
+
+        DatosRespuestaPackPromocion respuesta = packService.actualizar(10L, datosActualizar);
+
+        assertThat(respuesta.nombre()).isEqualTo("Pack Gamer 25%");
+        assertThat(respuesta.valorDescuento()).isEqualByComparingTo("25.00");
+        assertThat(pack.getItems()).hasSize(2);
+        assertThat(pack.getItems().get(0)).isSameAs(itemLaptopOriginal);
+        assertThat(pack.getItems().get(0).getId()).isEqualTo(101L);
+        assertThat(pack.getItems().get(0).getCantidadRequerida()).isEqualTo(1);
+        assertThat(pack.getItems().get(1)).isSameAs(itemMouseOriginal);
+        assertThat(pack.getItems().get(1).getId()).isEqualTo(102L);
+        assertThat(pack.getItems().get(1).getCantidadRequerida()).isEqualTo(2);
+    }
+
+    @Test
+    @DisplayName("Actualizar pack quitando un producto, conservando otro y agregando uno nuevo reconcilia en sitio")
+    void actualizar_quitandoConservandoYAgregandoProductos_reconciliaEnSitio() {
+        Producto teclado = crearProducto(3L, "SKU-TEC", "Teclado Mecánico", "800.00", 5);
+
+        PackPromocion pack = new PackPromocion(
+                12L, "Combo Escritorio", null, null,
+                TipoDescuentoPack.PORCENTAJE, new BigDecimal("15.00"),
+                null, null, ahora.minusDays(1), ahora.plusDays(5), true,
+                ahora.minusDays(1), ahora.minusDays(1), new ArrayList<>()
+        );
+        PackPromocionItem itemLaptopOriginal = new PackPromocionItem(201L, pack, laptop, 1);
+        PackPromocionItem itemMouseOriginal = new PackPromocionItem(202L, pack, mouse, 1);
+        pack.getItems().add(itemLaptopOriginal);
+        pack.getItems().add(itemMouseOriginal);
+
+        when(packRepositorio.findById(12L)).thenReturn(java.util.Optional.of(pack));
+        when(productoRepositorio.findAllById(any())).thenReturn(List.of(laptop, teclado));
+
+        DatosActualizarPackPromocion datosActualizar = new DatosActualizarPackPromocion(
+                "Combo Escritorio Pro",
+                null,
+                null,
+                TipoDescuentoPack.PORCENTAJE,
+                new BigDecimal("18.00"),
+                null,
+                null,
+                ahora.minusDays(1),
+                ahora.plusDays(7),
+                true,
+                List.of(
+                        new DatosItemPackInput(laptop.getId(), 2),
+                        new DatosItemPackInput(teclado.getId(), 1)
+                )
+        );
+
+        packService.actualizar(12L, datosActualizar);
+
+        assertThat(pack.getItems()).hasSize(2);
+        assertThat(pack.getItems()).doesNotContain(itemMouseOriginal);
+
+        PackPromocionItem itemLaptopActual = pack.getItems().stream()
+                .filter(i -> i.getProducto().getId().equals(laptop.getId()))
+                .findFirst()
+                .orElseThrow();
+        assertThat(itemLaptopActual).isSameAs(itemLaptopOriginal);
+        assertThat(itemLaptopActual.getId()).isEqualTo(201L);
+        assertThat(itemLaptopActual.getCantidadRequerida()).isEqualTo(2);
+
+        PackPromocionItem itemTecladoNuevo = pack.getItems().stream()
+                .filter(i -> i.getProducto().getId().equals(teclado.getId()))
+                .findFirst()
+                .orElseThrow();
+        assertThat(itemTecladoNuevo.getId()).isNull();
+        assertThat(itemTecladoNuevo.getCantidadRequerida()).isEqualTo(1);
+    }
 }

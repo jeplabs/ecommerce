@@ -1,6 +1,8 @@
 package com.jeplabs.ecommerce.domain.orden;
 
 import com.jeplabs.ecommerce.domain.carrito.*;
+import com.jeplabs.ecommerce.domain.cupon.Cupon;
+import com.jeplabs.ecommerce.domain.cupon.CuponService;
 import com.jeplabs.ecommerce.domain.direccion.Direccion;
 import com.jeplabs.ecommerce.domain.direccion.DireccionRepository;
 import com.jeplabs.ecommerce.domain.envio.EnvioCalculator;
@@ -9,6 +11,8 @@ import com.jeplabs.ecommerce.domain.envio.ServicioEnvioRepository;
 import com.jeplabs.ecommerce.domain.producto.EstadoProducto;
 import com.jeplabs.ecommerce.domain.producto.Producto;
 import com.jeplabs.ecommerce.domain.producto.ProductoRepository;
+import com.jeplabs.ecommerce.domain.promocion.PromocionService;
+import com.jeplabs.ecommerce.domain.promocion.ProrrateadorDescuentoCalculator;
 import com.jeplabs.ecommerce.domain.sucursal.Sucursal;
 import com.jeplabs.ecommerce.domain.sucursal.SucursalRepository;
 import com.jeplabs.ecommerce.domain.usuario.Usuario;
@@ -635,6 +639,97 @@ class OrdenServiceTest {
             assertThat(orden.getEstado()).isEqualTo(EstadoOrden.CANCELADA);
             verify(qpayproTransaccionRepositorio, never()).saveAll(any());
             verify(ordenRepositorio).save(orden);
+        }
+    }
+
+    @Nested
+    @DisplayName("Motor de promociones y cupón Solo Primera Compra (prevención de auto-flush)")
+    class MotorPromocionesAutoFlushTests {
+
+        @Test
+        @DisplayName("Evalúa el pipeline de promociones estrictamente ANTES de persistir la Orden (evita falso positivo en soloPrimeraCompra)")
+        void crear_conMotorPromocionesYCuponPrimeraCompra_evaluaPipelineAntesDePersistirOrden() {
+            MotorPromocionesCarritoService motorMock = mock(MotorPromocionesCarritoService.class);
+            CuponService cuponServiceMock = mock(CuponService.class);
+            Cupon cuponPrimeraCompra = mock(Cupon.class);
+            when(cuponPrimeraCompra.getCodigo()).thenReturn("BIENVENIDA15");
+
+            org.springframework.test.util.ReflectionTestUtils.setField(ordenService, "motorPromociones", motorMock);
+            org.springframework.test.util.ReflectionTestUtils.setField(ordenService, "cuponService", cuponServiceMock);
+
+            when(carritoRepositorio.findByUsuarioIdAndEstado(1L, EstadoCarrito.ACTIVO))
+                    .thenReturn(Optional.of(carrito));
+            when(envioCalculator.calcularCostoEnvio(any(), any(), any(), anyBoolean(), anyBoolean()))
+                    .thenReturn(new BigDecimal("45.00"));
+
+            ProrrateadorDescuentoCalculator.LineaProrrateada linea =
+                    new ProrrateadorDescuentoCalculator.LineaProrrateada(
+                            producto,
+                            2,
+                            new BigDecimal("2799.00"),
+                            new BigDecimal("2799.00"),
+                            new BigDecimal("2724.00"),
+                            new BigDecimal("75.00"),
+                            new BigDecimal("5448.00"),
+                            "Cupón BIENVENIDA15"
+                    );
+
+            MotorPromocionesCarritoService.ResultadoPipeline pipeline =
+                    new MotorPromocionesCarritoService.ResultadoPipeline(
+                            PromocionService.ContextoPromocionesVigentes.vacio(),
+                            new BigDecimal("5598.00"),
+                            BigDecimal.ZERO,
+                            BigDecimal.ZERO,
+                            List.of(),
+                            null,
+                            cuponPrimeraCompra,
+                            new BigDecimal("150.00"),
+                            new BigDecimal("5448.00"),
+                            BigDecimal.ZERO,
+                            null,
+                            null,
+                            new BigDecimal("5448.00"),
+                            false,
+                            false,
+                            null,
+                            null,
+                            false,
+                            null,
+                            List.of(linea)
+                    );
+
+            when(motorMock.evaluarPipeline(carrito, usuario, "TRANSFERENCIA", true, false))
+                    .thenReturn(pipeline);
+
+            DatosRespuestaOrden respuesta = ordenService.crear("usuario@test.com", datosCrearOrden);
+
+            InOrder inOrder = inOrder(motorMock, ordenRepositorio, cuponServiceMock);
+            inOrder.verify(motorMock).evaluarPipeline(carrito, usuario, "TRANSFERENCIA", true, false);
+            inOrder.verify(ordenRepositorio).save(any(Orden.class));
+            inOrder.verify(cuponServiceMock).registrarRedencionEnOrden(
+                    eq(cuponPrimeraCompra), eq(usuario), any(Orden.class), eq(new BigDecimal("150.00")));
+
+            assertThat(respuesta.cuponCodigo()).isEqualTo("BIENVENIDA15");
+            assertThat(respuesta.descuentoCarrito()).isEqualByComparingTo("150.00");
+        }
+
+        @Test
+        @DisplayName("Si evaluarPipeline rechaza el cupón de primera compra, no guarda la Orden ni descuenta stock")
+        void crear_conMotorPromocionesRechazandoCupon_noPersisteOrdenNiDescuentaStock() {
+            MotorPromocionesCarritoService motorMock = mock(MotorPromocionesCarritoService.class);
+            org.springframework.test.util.ReflectionTestUtils.setField(ordenService, "motorPromociones", motorMock);
+
+            when(carritoRepositorio.findByUsuarioIdAndEstado(1L, EstadoCarrito.ACTIVO))
+                    .thenReturn(Optional.of(carrito));
+            when(motorMock.evaluarPipeline(carrito, usuario, "TRANSFERENCIA", true, false))
+                    .thenThrow(new IllegalArgumentException("Este beneficio es exclusivo para tu primera compra"));
+
+            assertThatThrownBy(() -> ordenService.crear("usuario@test.com", datosCrearOrden))
+                    .isInstanceOf(IllegalArgumentException.class)
+                    .hasMessage("Este beneficio es exclusivo para tu primera compra");
+
+            verify(ordenRepositorio, never()).save(any(Orden.class));
+            verify(producto, never()).descontarStock(anyInt());
         }
     }
 
