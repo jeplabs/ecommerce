@@ -23,21 +23,22 @@ export const SortSelector = ({ sortOption, onChange }: SortSelectorProps) => {
             <label htmlFor="sort-products" className={styles.label}>
                 Ordenar por:
             </label>
-            <Select
-                id="sort-products"
-                value={sortOption}
-                onChange={(e: ChangeEvent<HTMLSelectElement>) =>
-                    onChange(e.target.value as CatalogSortOrder | '')
-                }
-                className={styles.select}
-            >
-                <option value="">Selecciona una opción</option>
-                {SORT_OPTIONS.map((option) => (
-                    <option key={option.value} value={option.value}>
-                        {option.label}
-                    </option>
-                ))}
-            </Select>
+            <div className={styles.selectSlot}>
+                <Select
+                    id="sort-products"
+                    value={sortOption}
+                    onChange={(e: ChangeEvent<HTMLSelectElement>) =>
+                        onChange(e.target.value as CatalogSortOrder | '')
+                    }
+                >
+                    <option value="">Selecciona una opción</option>
+                    {SORT_OPTIONS.map((option) => (
+                        <option key={option.value} value={option.value}>
+                            {option.label}
+                        </option>
+                    ))}
+                </Select>
+            </div>
         </div>
     );
 };

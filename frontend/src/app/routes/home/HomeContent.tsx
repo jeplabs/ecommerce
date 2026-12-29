@@ -19,6 +19,7 @@ export default function HomeContent({ onAddToCart, onAddPack }: HomeContentProps
     const { banners } = usePublicBanners('HERO_CAROUSEL');
     const { packs } = usePublicPacks();
     const { productosDestacados, productosOfertas } = useHomeCatalogSections(productos);
+    const homePacks = useMemo(() => packs.slice(0, 3), [packs]);
 
     const heroSlides = useMemo<CarouselSlide[]>(() => {
         if (!banners || banners.length === 0) {
@@ -45,8 +46,12 @@ export default function HomeContent({ onAddToCart, onAddPack }: HomeContentProps
             <PacksSection
                 title="Packs y Combos"
                 subtitle="Combina productos seleccionados y ahorra en un solo clic."
-                packs={packs}
+                packs={homePacks}
                 onAddPack={onAddPack}
+                enableDetailModal
+                viewAllHref={
+                    packs.length > 3 ? '/categoria/ofertas-y-mas/ofertas/packs-y-kits' : undefined
+                }
             />
             <ProductSlider
                 title="Productos destacados"

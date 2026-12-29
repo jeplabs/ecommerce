@@ -13,6 +13,8 @@ export { usePublicPacks } from './hooks/usePublicPacks';
 export { useProductPacks } from './hooks/useProductPacks';
 export { PackCard } from './components/PackCard/PackCard';
 export type { PackCardProps } from './components/PackCard/PackCard';
+export { PackDetailModal } from './components/PackDetailModal/PackDetailModal';
+export type { PackDetailModalProps } from './components/PackDetailModal/PackDetailModal';
 export { PacksSection } from './components/PacksSection/PacksSection';
 export type { PacksSectionProps } from './components/PacksSection/PacksSection';
 export { AdminPromotionsView } from './components/AdminPromotionsView/AdminPromotionsView';

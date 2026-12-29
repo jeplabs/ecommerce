@@ -5,6 +5,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { axe } from 'vitest-axe';
 import type { PackApi } from '../../types';
 import { PackCard } from './PackCard';
+import { PacksSection } from '../PacksSection/PacksSection';
 
 const samplePack: PackApi = {
     id: 1,
@@ -51,7 +52,7 @@ const samplePack: PackApi = {
 };
 
 describe('PackCard', () => {
-    it('renderiza ítems, ahorro y cumple WCAG 2.1 AA', async () => {
+    it('renderiza la tarjeta visual-first con mosaico, resumen compacto y cumple WCAG 2.1 AA', async () => {
         const { container } = render(
             <MemoryRouter>
                 <PackCard pack={samplePack} onAddPack={vi.fn()} />
@@ -60,6 +61,21 @@ describe('PackCard', () => {
 
         expect(screen.getByText('Pack Pro Gamer')).toBeInTheDocument();
         expect(screen.getByText('−15%')).toBeInTheDocument();
+        expect(screen.getByText('2 productos')).toBeInTheDocument();
+        expect(screen.getByText(/Teclado Mecánico · Auriculares Alpha/i)).toBeInTheDocument();
+
+        const results = await axe(container);
+        expect(results.violations).toHaveLength(0);
+    });
+
+    it('renderiza la variante horizontal con enlaces a productos y cumple WCAG 2.1 AA', async () => {
+        const { container } = render(
+            <MemoryRouter>
+                <PackCard pack={samplePack} variant="horizontal" onAddPack={vi.fn()} />
+            </MemoryRouter>
+        );
+
+        expect(screen.getByText('Pack Pro Gamer')).toBeInTheDocument();
         expect(screen.getByRole('link', { name: /Teclado Mecánico/i })).toHaveAttribute(
             'href',
             '/producto/teclado-mecanico'
@@ -68,27 +84,12 @@ describe('PackCard', () => {
             'href',
             '/producto/auriculares-alpha'
         );
-        expect(screen.getByText(/Ahorras/i)).toBeInTheDocument();
 
         const results = await axe(container);
         expect(results.violations).toHaveLength(0);
     });
 
-    it('renderiza la variante horizontal y cumple WCAG 2.1 AA', async () => {
-        const { container } = render(
-            <MemoryRouter>
-                <PackCard pack={samplePack} variant="horizontal" onAddPack={vi.fn()} />
-            </MemoryRouter>
-        );
-
-        expect(screen.getByText('Pack Pro Gamer')).toBeInTheDocument();
-        expect(screen.getByRole('link', { name: /Teclado Mecánico/i })).toBeInTheDocument();
-
-        const results = await axe(container);
-        expect(results.violations).toHaveLength(0);
-    });
-
-    it('invoca onAddPack al hacer clic en Agregar pack al carrito', async () => {
+    it('invoca onAddPack al hacer clic en Agregar pack', async () => {
         const user = userEvent.setup();
         const onAddPack = vi.fn().mockResolvedValue(undefined);
 
@@ -98,7 +99,7 @@ describe('PackCard', () => {
             </MemoryRouter>
         );
 
-        await user.click(screen.getByRole('button', { name: 'Agregar pack al carrito' }));
+        await user.click(screen.getByRole('button', { name: 'Agregar pack' }));
         await waitFor(() => expect(onAddPack).toHaveBeenCalledWith(samplePack));
     });
 
@@ -118,6 +119,43 @@ describe('PackCard', () => {
                 <PackCard pack={samplePack} onAddPack={vi.fn()} disabled />
             </MemoryRouter>
         );
-        expect(screen.getByRole('button', { name: 'Agregar pack al carrito' })).toBeDisabled();
+        expect(screen.getByRole('button', { name: 'Agregar pack' })).toBeDisabled();
+    });
+
+    it('abre el drawer de detalle del pack desde PacksSection, permite agregarlo y cumple WCAG 2.1 AA', async () => {
+        const user = userEvent.setup();
+        const onAddPack = vi.fn().mockResolvedValue(undefined);
+
+        const secondPack: PackApi = { ...samplePack, id: 2, nombre: 'Pack Creador Pro' };
+
+        const { container } = render(
+            <MemoryRouter>
+                <PacksSection
+                    title="Packs y Combos"
+                    packs={[samplePack, secondPack]}
+                    onAddPack={onAddPack}
+                    enableDetailModal
+                    viewAllHref="/categoria/ofertas-y-mas/ofertas/packs-y-kits"
+                />
+            </MemoryRouter>
+        );
+
+        expect(screen.getByRole('link', { name: 'Ver todos los packs' })).toHaveAttribute(
+            'href',
+            '/categoria/ofertas-y-mas/ofertas/packs-y-kits'
+        );
+
+        await user.click(screen.getByRole('button', { name: 'Ver detalle de Pack Pro Gamer' }));
+
+        const dialog = screen.getByRole('dialog');
+        expect(dialog).toBeInTheDocument();
+        expect(screen.getByText(/Incluye 2 productos/i)).toBeInTheDocument();
+        expect(screen.getByText(/Últimas 5 unidades disponibles/i)).toBeInTheDocument();
+
+        const results = await axe(container);
+        expect(results.violations).toHaveLength(0);
+
+        await user.click(screen.getByRole('button', { name: /Agregar pack ·/i }));
+        await waitFor(() => expect(onAddPack).toHaveBeenCalledWith(samplePack));
     });
 });

@@ -10,7 +10,8 @@
     white-space: nowrap;
 }
 
-.select {
-    width: auto;
-    min-width: 12rem;
+.selectSlot {
+    width: 15.5rem;
+    max-width: 100%;
+    flex-shrink: 0;
 }

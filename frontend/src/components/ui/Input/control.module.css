@@ -36,7 +36,6 @@ select.control {
     cursor: pointer;
     padding-right: 2.75rem;
     background-color: var(--surface);
-    width: 100%;
     max-width: 100%;
     min-width: 0;
     box-sizing: border-box;
@@ -59,12 +58,14 @@ select.control::picker(select) {
     top: anchor(bottom);
     bottom: auto;
     left: anchor(left);
-    position-area: block-end;
+    position-area: block-end span-inline-end;
+    position-try-fallbacks: flip-inline, flip-block;
     margin-top: 4px;
     max-height: 260px;
     overflow-y: auto;
     box-sizing: border-box;
-    width: anchor-size(width);
+    min-width: anchor-size(width);
+    width: max-content;
     max-width: calc(100vw - 2rem);
     background-color: var(--surface2);
     border: 1px solid var(--border2);
@@ -88,10 +89,8 @@ select.control option {
     color: var(--text);
     font-size: 0.88rem;
     padding: 0.5rem 0.75rem;
-    max-width: 100%;
     box-sizing: border-box;
-    overflow: hidden;
-    text-overflow: ellipsis;
+    white-space: nowrap;
 }
 
 .control:disabled {

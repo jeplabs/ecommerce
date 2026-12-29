@@ -14,9 +14,35 @@
 
 .header {
     display: flex;
+    align-items: flex-end;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 0.75rem 1rem;
+    margin-bottom: 1.25rem;
+}
+
+.headerText {
+    display: flex;
     flex-direction: column;
     gap: 0.3rem;
-    margin-bottom: 1.25rem;
+}
+
+.viewAllLink {
+    font-size: 0.9rem;
+    font-weight: 600;
+    color: var(--accent, #818cf8);
+    text-decoration: none;
+    white-space: nowrap;
+}
+
+.viewAllLink:hover {
+    text-decoration: underline;
+}
+
+.viewAllLink:focus-visible {
+    outline: 2px solid var(--indigo, #6366f1);
+    outline-offset: 3px;
+    border-radius: 4px;
 }
 
 .title {
