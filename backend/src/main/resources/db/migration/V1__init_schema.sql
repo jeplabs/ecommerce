@@ -371,15 +371,25 @@ CREATE TABLE banners (
     id           BIGSERIAL PRIMARY KEY,
     seccion      VARCHAR(50) NOT NULL DEFAULT 'HERO_CAROUSEL',
     titulo       VARCHAR(150) NOT NULL,
-    desktop_url  VARCHAR(500) NOT NULL,
+    texto        VARCHAR(255),
+    desktop_url  VARCHAR(500),
     mobile_url   VARCHAR(500),
     link_url     VARCHAR(500),
+    color_fondo  VARCHAR(7),
+    color_texto  VARCHAR(7),
+    animado      BOOLEAN NOT NULL DEFAULT TRUE,
     orden        INTEGER NOT NULL DEFAULT 1,
     activo       BOOLEAN NOT NULL DEFAULT TRUE,
     fecha_inicio TIMESTAMP,
     fecha_fin    TIMESTAMP,
     created_at   TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
-    updated_at   TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
+    updated_at   TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    CONSTRAINT chk_banners_desktop_url_por_seccion
+        CHECK (seccion = 'ANUNCIO_CINTILLO' OR (desktop_url IS NOT NULL AND length(trim(desktop_url)) > 0)),
+    CONSTRAINT chk_banners_color_fondo_hex
+        CHECK (color_fondo IS NULL OR color_fondo ~ '^#[0-9A-Fa-f]{6}$'),
+    CONSTRAINT chk_banners_color_texto_hex
+        CHECK (color_texto IS NULL OR color_texto ~ '^#[0-9A-Fa-f]{6}$')
 );
 
 CREATE INDEX idx_banners_seccion_activo_orden ON banners (seccion, activo, orden, id);

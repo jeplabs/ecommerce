@@ -62,6 +62,7 @@ class BannerControllerTest {
     private JwtAccessDeniedHandler accessDeniedHandler;
 
     private DatosRespuestaBanner bannerRespuesta;
+    private DatosRespuestaBanner cintilloRespuesta;
 
     @TestConfiguration
     @EnableMethodSecurity
@@ -88,13 +89,36 @@ class BannerControllerTest {
                 1L,
                 SeccionBanner.HERO_CAROUSEL,
                 "Promoción de verano",
+                null,
                 "https://res.cloudinary.com/demo/image/upload/banner-desktop.webp",
                 "https://res.cloudinary.com/demo/image/upload/banner-mobile.webp",
                 "/categoria/computacion",
+                null,
+                null,
+                true,
                 1,
                 true,
                 ahora.minusDays(1),
                 ahora.plusDays(15),
+                ahora,
+                ahora
+        );
+
+        cintilloRespuesta = new DatosRespuestaBanner(
+                12L,
+                SeccionBanner.ANUNCIO_CINTILLO,
+                "Cyber Week 2026",
+                "Hasta 40% OFF en Computación",
+                null,
+                null,
+                "/catalogo?enPromocion=true",
+                "#0f172a",
+                "#f8fafc",
+                true,
+                1,
+                true,
+                ahora.minusDays(1),
+                ahora.plusDays(10),
                 ahora,
                 ahora
         );
@@ -115,6 +139,22 @@ class BannerControllerTest {
                     .andExpect(jsonPath("$[0].id").value(1))
                     .andExpect(jsonPath("$[0].titulo").value("Promoción de verano"))
                     .andExpect(jsonPath("$[0].seccion").value("HERO_CAROUSEL"));
+        }
+
+        @Test
+        @DisplayName("HTTP 200 al listar cintillos de texto animado sin desktopUrl")
+        void listarVigentes_cintilloTexto_debeRetornar200() throws Exception {
+            when(bannerService.listarVigentes(SeccionBanner.ANUNCIO_CINTILLO))
+                    .thenReturn(List.of(cintilloRespuesta));
+
+            mockMvc.perform(get("/api/banners").param("seccion", "ANUNCIO_CINTILLO"))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$[0].id").value(12))
+                    .andExpect(jsonPath("$[0].desktopUrl").isEmpty())
+                    .andExpect(jsonPath("$[0].texto").value("Hasta 40% OFF en Computación"))
+                    .andExpect(jsonPath("$[0].colorFondo").value("#0f172a"))
+                    .andExpect(jsonPath("$[0].colorTexto").value("#f8fafc"))
+                    .andExpect(jsonPath("$[0].animado").value(true));
         }
     }
 
@@ -148,9 +188,13 @@ class BannerControllerTest {
             DatosCrearBanner crearDto = new DatosCrearBanner(
                     SeccionBanner.HERO_CAROUSEL,
                     "Promoción de verano",
+                    null,
                     "https://res.cloudinary.com/demo/image/upload/banner-desktop.webp",
                     "https://res.cloudinary.com/demo/image/upload/banner-mobile.webp",
                     "/categoria/computacion",
+                    null,
+                    null,
+                    true,
                     1,
                     true,
                     null,
@@ -168,15 +212,52 @@ class BannerControllerTest {
         }
 
         @Test
+        @DisplayName("HTTP 201 al crear cintillo de texto animado sin desktopUrl como ADMIN")
+        @WithMockUser(roles = "ADMIN")
+        void crear_cintilloTexto_comoAdmin_debeRetornar201() throws Exception {
+            DatosCrearBanner crearDto = new DatosCrearBanner(
+                    SeccionBanner.ANUNCIO_CINTILLO,
+                    "Cyber Week 2026",
+                    "Hasta 40% OFF en Computación",
+                    null,
+                    null,
+                    "/catalogo?enPromocion=true",
+                    "#0f172a",
+                    "#f8fafc",
+                    true,
+                    1,
+                    true,
+                    null,
+                    null
+            );
+
+            when(bannerService.crear(any())).thenReturn(cintilloRespuesta);
+
+            mockMvc.perform(post("/api/banners")
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content(objectMapper.writeValueAsString(crearDto))
+                            .with(csrf()))
+                    .andExpect(status().isCreated())
+                    .andExpect(jsonPath("$.id").value(12))
+                    .andExpect(jsonPath("$.colorFondo").value("#0f172a"))
+                    .andExpect(jsonPath("$.colorTexto").value("#f8fafc"))
+                    .andExpect(jsonPath("$.animado").value(true));
+        }
+
+        @Test
         @DisplayName("HTTP 400 al crear banner con campos obligatorios vacíos")
         @WithMockUser(roles = "ADMIN")
         void crear_datosInvalidos_debeRetornar400() throws Exception {
             DatosCrearBanner invalido = new DatosCrearBanner(
                     SeccionBanner.HERO_CAROUSEL,
                     "",
+                    null,
                     "",
                     null,
                     null,
+                    null,
+                    null,
+                    true,
                     0,
                     true,
                     null,
@@ -197,9 +278,13 @@ class BannerControllerTest {
             DatosActualizarBanner actualizarDto = new DatosActualizarBanner(
                     SeccionBanner.HERO_CAROUSEL,
                     "Promoción actualizada",
+                    null,
                     "https://res.cloudinary.com/demo/image/upload/banner-desktop.webp",
                     null,
                     "/catalogo",
+                    null,
+                    null,
+                    true,
                     1,
                     true,
                     null,

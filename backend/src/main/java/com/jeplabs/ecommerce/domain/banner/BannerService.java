@@ -7,11 +7,14 @@ import org.springframework.transaction.annotation.Transactional;
 import java.time.LocalDateTime;
 import java.util.*;
 import java.util.function.Function;
+import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 
 @Service
 @RequiredArgsConstructor
 public class BannerService {
+
+    private static final Pattern HEX_COLOR_PATTERN = Pattern.compile("^#[0-9A-Fa-f]{6}$");
 
     private final BannerRepository repositorio;
 
@@ -38,10 +41,12 @@ public class BannerService {
 
     @Transactional
     public DatosRespuestaBanner crear(DatosCrearBanner datos) {
+        SeccionBanner seccion = datos.seccion() != null ? datos.seccion() : SeccionBanner.HERO_CAROUSEL;
+        validarDesktopUrlPorSeccion(seccion, datos.desktopUrl());
         validarUrls(datos.desktopUrl(), datos.mobileUrl(), datos.linkUrl());
+        validarColores(datos.colorFondo(), datos.colorTexto());
         validarFechas(datos.fechaInicio(), datos.fechaFin());
 
-        SeccionBanner seccion = datos.seccion() != null ? datos.seccion() : SeccionBanner.HERO_CAROUSEL;
         int orden = datos.orden() != null
                 ? datos.orden()
                 : repositorio.findMaxOrdenBySeccion(seccion) + 1;
@@ -54,7 +59,10 @@ public class BannerService {
     @Transactional
     public DatosRespuestaBanner actualizar(Long id, DatosActualizarBanner datos) {
         Banner banner = buscarBanner(id);
+        SeccionBanner seccionEfectiva = datos.seccion() != null ? datos.seccion() : banner.getSeccion();
+        validarDesktopUrlPorSeccion(seccionEfectiva, datos.desktopUrl());
         validarUrls(datos.desktopUrl(), datos.mobileUrl(), datos.linkUrl());
+        validarColores(datos.colorFondo(), datos.colorTexto());
         validarFechas(datos.fechaInicio(), datos.fechaFin());
 
         banner.actualizar(datos);
@@ -102,13 +110,35 @@ public class BannerService {
                 .orElseThrow(() -> new NoSuchElementException("Banner no encontrado con ID: " + id));
     }
 
+    private void validarDesktopUrlPorSeccion(SeccionBanner seccion, String desktopUrl) {
+        if (seccion != SeccionBanner.ANUNCIO_CINTILLO && (desktopUrl == null || desktopUrl.isBlank())) {
+            throw new IllegalArgumentException("La URL de imagen desktop es obligatoria para esta sección");
+        }
+    }
+
     private void validarUrls(String desktopUrl, String mobileUrl, String linkUrl) {
-        validarUrlImagen(desktopUrl, "La URL de imagen desktop");
+        if (desktopUrl != null && !desktopUrl.isBlank()) {
+            validarUrlImagen(desktopUrl, "La URL de imagen desktop");
+        }
         if (mobileUrl != null && !mobileUrl.isBlank()) {
             validarUrlImagen(mobileUrl, "La URL de imagen mobile");
         }
         if (linkUrl != null && !linkUrl.isBlank()) {
             validarLinkUrl(linkUrl);
+        }
+    }
+
+    private void validarColores(String colorFondo, String colorTexto) {
+        validarColorHex(colorFondo, "El color de fondo");
+        validarColorHex(colorTexto, "El color de texto");
+    }
+
+    private void validarColorHex(String color, String campo) {
+        if (color == null || color.isBlank()) {
+            return;
+        }
+        if (!HEX_COLOR_PATTERN.matcher(color.trim()).matches()) {
+            throw new IllegalArgumentException(campo + " debe tener formato hexadecimal #RRGGBB");
         }
     }
 

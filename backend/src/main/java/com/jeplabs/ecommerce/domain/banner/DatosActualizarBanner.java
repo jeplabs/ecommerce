@@ -13,7 +13,9 @@ public record DatosActualizarBanner(
         @Size(max = 150, message = "El título no puede superar 150 caracteres")
         String titulo,
 
-        @NotBlank(message = "La URL de imagen desktop es obligatoria")
+        @Size(max = 255, message = "El texto del anuncio no puede superar 255 caracteres")
+        String texto,
+
         @Size(max = 500, message = "La URL desktop no puede superar 500 caracteres")
         String desktopUrl,
 
@@ -22,6 +24,14 @@ public record DatosActualizarBanner(
 
         @Size(max = 500, message = "El enlace de destino no puede superar 500 caracteres")
         String linkUrl,
+
+        @Size(max = 7, message = "El color de fondo debe tener formato #RRGGBB")
+        String colorFondo,
+
+        @Size(max = 7, message = "El color de texto debe tener formato #RRGGBB")
+        String colorTexto,
+
+        Boolean animado,
 
         @Min(value = 1, message = "El orden mínimo es 1")
         Integer orden,

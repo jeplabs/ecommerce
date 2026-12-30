@@ -4,6 +4,7 @@ import jakarta.persistence.*;
 import lombok.*;
 
 import java.time.LocalDateTime;
+import java.util.Locale;
 
 @Entity
 @Table(name = "banners")
@@ -24,7 +25,10 @@ public class Banner {
     @Column(nullable = false, length = 150)
     private String titulo;
 
-    @Column(name = "desktop_url", nullable = false, length = 500)
+    @Column(length = 255)
+    private String texto;
+
+    @Column(name = "desktop_url", length = 500)
     private String desktopUrl;
 
     @Column(name = "mobile_url", length = 500)
@@ -32,6 +36,15 @@ public class Banner {
 
     @Column(name = "link_url", length = 500)
     private String linkUrl;
+
+    @Column(name = "color_fondo", length = 7)
+    private String colorFondo;
+
+    @Column(name = "color_texto", length = 7)
+    private String colorTexto;
+
+    @Column(nullable = false)
+    private boolean animado;
 
     @Column(nullable = false)
     private Integer orden;
@@ -55,9 +68,13 @@ public class Banner {
         LocalDateTime ahora = LocalDateTime.now();
         this.seccion = datos.seccion() != null ? datos.seccion() : SeccionBanner.HERO_CAROUSEL;
         this.titulo = datos.titulo().trim();
-        this.desktopUrl = datos.desktopUrl().trim();
+        this.texto = normalizarOpcional(datos.texto());
+        this.desktopUrl = normalizarOpcional(datos.desktopUrl());
         this.mobileUrl = normalizarOpcional(datos.mobileUrl());
         this.linkUrl = normalizarOpcional(datos.linkUrl());
+        this.colorFondo = normalizarColor(datos.colorFondo());
+        this.colorTexto = normalizarColor(datos.colorTexto());
+        this.animado = datos.animado() != null ? datos.animado() : true;
         this.orden = ordenAsignado;
         this.activo = datos.activo() != null ? datos.activo() : true;
         this.fechaInicio = datos.fechaInicio();
@@ -71,9 +88,15 @@ public class Banner {
             this.seccion = datos.seccion();
         }
         this.titulo = datos.titulo().trim();
-        this.desktopUrl = datos.desktopUrl().trim();
+        this.texto = normalizarOpcional(datos.texto());
+        this.desktopUrl = normalizarOpcional(datos.desktopUrl());
         this.mobileUrl = normalizarOpcional(datos.mobileUrl());
         this.linkUrl = normalizarOpcional(datos.linkUrl());
+        this.colorFondo = normalizarColor(datos.colorFondo());
+        this.colorTexto = normalizarColor(datos.colorTexto());
+        if (datos.animado() != null) {
+            this.animado = datos.animado();
+        }
         if (datos.orden() != null) {
             this.orden = datos.orden();
         }
@@ -100,5 +123,10 @@ public class Banner {
             return null;
         }
         return valor.trim();
+    }
+
+    private static String normalizarColor(String valor) {
+        String limpio = normalizarOpcional(valor);
+        return limpio != null ? limpio.toLowerCase(Locale.ROOT) : null;
     }
 }
